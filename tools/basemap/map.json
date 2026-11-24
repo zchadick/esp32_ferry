@@ -1,0 +1,19 @@
+{
+  "_comment": "Map area and style for tools/basemap/build.mjs. The longitudes are MMM-WaStateFerry's README example; the latitudes are centred on it and extended to fill the screen's map area. Colours and layers are MMM-WaStateFerry's defaults.",
+  "width": 340,
+  "height": 480,
+  "west": -122.61430,
+  "east": -122.29558,
+  "centerLat": 47.648015,
+  "detail": "auto",
+  "edgeFade": 0.04,
+  "layers": { "depth": true, "contours": true, "coastline": true },
+  "colors": {
+    "land": "#333333",
+    "water": "#1f3a52",
+    "depth": ["#1a3247", "#162b3d", "#122433", "#0e1d2a", "#0a1620", "#060f17"],
+    "contour": "rgba(0,0,0,0.25)",
+    "coastline": "#626e78"
+  },
+  "lineWidths": { "coastline": 1, "contour": 0.5 }
+}

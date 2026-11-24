@@ -8,8 +8,11 @@ LV_FONT_DECLARE(font_row_italic);  // 24 px
 LV_FONT_DECLARE(font_title);  // 30 px
 LV_FONT_DECLARE(font_clock);  // 44 px
 LV_FONT_DECLARE(font_small);  // 18 px
+LV_FONT_DECLARE(font_map_label);  // 14 px
+LV_FONT_DECLARE(font_map_icon);  // 16 px
 
 // Icon glyphs (Font Awesome Free), as UTF-8
 #define ICON_FERRY "\xEE\x93\xAA"  // U+E4EA, in font_title
 #define ICON_CAR "\xEF\x86\xB9"    // U+F1B9, in font_row
 #define ICON_ARROW "\xEF\x81\xA1"  // U+F061, in font_title
+#define ICON_ANCHOR "\xEF\x84\xBD" // U+F13D, in font_map_icon

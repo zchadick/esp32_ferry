@@ -79,6 +79,10 @@ void FerryService::refresh() {
   input.expected = expected ? &*expected : nullptr;
   BuildResult built = buildSailings(input, delays_, memory_);
 
+  refreshReference();
+  state_.map = buildMapMarkers(vessels, built.routeVesselIds, settings_.departingTerminalId, settings_.arrivingTerminalId,
+                               reference_);
+
   state_.hasData = true;
   state_.lastRefreshFailed = false;
   state_.error.clear();
@@ -89,6 +93,30 @@ void FerryService::refresh() {
   state_.spaceFeedFailed = !haveSpace;
   state_.timetableFailing = timetable_.isFailing();
   planNextRefresh();
+}
+
+void FerryService::refreshReference() {
+  const int64_t now = clock_();
+  if (referenceLoadedAt_ && now - *referenceLoadedAt_ < REFERENCE_REFRESH_MS) return;
+  if (referenceFailedAt_ && now - *referenceFailedAt_ < REFERENCE_RETRY_MS) return;
+
+  const std::string key = "?apiaccesscode=" + settings_.apiKey;
+  std::string basicsText, terminalsText, error;
+  std::vector<VesselBasic> basics;
+  std::vector<TerminalLocation> terminals;
+  bool ok = fetch(std::string(API) + "/vessels/rest/vesselbasics" + key, "vessel basics", basicsText, error) &&
+            fetch(std::string(API) + "/terminals/rest/terminallocations" + key, "terminal locations", terminalsText, error) &&
+            parseVesselBasics(basicsText, basics, error) && parseTerminalLocations(terminalsText, terminals, error);
+  if (!ok) {
+    referenceFailedAt_ = now;
+    log_(LogLevel::Warn, "Map reference data (vessel abbreviations, terminal locations) not updated: " + error);
+    return;
+  }
+  reference_.abbrevById.clear();
+  for (const VesselBasic& b : basics) reference_.abbrevById[b.vesselId] = b.abbrev;
+  reference_.terminals = std::move(terminals);
+  referenceLoadedAt_ = now;
+  referenceFailedAt_.reset();
 }
 
 void FerryService::planNextRefresh() {

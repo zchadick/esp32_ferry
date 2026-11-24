@@ -9,6 +9,7 @@
 
 #include "delays.h"
 #include "feeds.h"
+#include "map_markers.h"
 #include "platform.h"
 #include "sailings.h"
 #include "timetable.h"
@@ -17,6 +18,10 @@ namespace ferry {
 
 // Extra refreshes this long before each upcoming sailing's scheduled and estimated departure
 constexpr int64_t PRE_DEPARTURE_MS = 60LL * 1000;
+// Vessel abbreviations and terminal positions are reloaded this often...
+constexpr int64_t REFERENCE_REFRESH_MS = 24LL * 60 * 60 * 1000;
+// ...and retried this long after a failed load
+constexpr int64_t REFERENCE_RETRY_MS = 60LL * 60 * 1000;
 
 struct Settings {
   std::string apiKey;
@@ -37,6 +42,7 @@ struct FerryState {
   int64_t lastUpdatedMs = 0;  // when the shown rows were fetched
   bool spaceFeedFailed = false;
   bool timetableFailing = false;
+  MapMarkers map;  // vessels and terminals for the map, from the latest successful refresh
 };
 
 class FerryService {
@@ -55,6 +61,8 @@ class FerryService {
  private:
   bool fetch(const std::string& url, const char* name, std::string& body, std::string& error);
   void planNextRefresh();
+  // Reload vessel abbreviations and terminal positions when due; a failed load keeps the previous data
+  void refreshReference();
 
   Settings settings_;
   HttpGet http_;
@@ -65,6 +73,9 @@ class FerryService {
   Timetable timetable_;
   FerryState state_;
   int64_t nextRefreshAt_ = 0;  // 0 = right away
+  ReferenceData reference_;
+  std::optional<int64_t> referenceLoadedAt_;
+  std::optional<int64_t> referenceFailedAt_;
 };
 
 }  // namespace ferry
