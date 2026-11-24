@@ -14,6 +14,9 @@ int64_t floorDiv(int64_t a, int64_t b) {
   return q;
 }
 
+const char* const WEEKDAYS[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+const char* const MONTHS[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+
 // 0 = Sunday
 int weekdayFromDays(int64_t days) {
   return static_cast<int>(((days % 7) + 11) % 7);  // 1970-01-01 was a Thursday (4)
@@ -68,6 +71,7 @@ SeattleParts seattleParts(int64_t utc) {
   int64_t msOfDay = local - days * DAY_MS;
   SeattleParts p{};
   civilFromDays(days, p.year, p.month, p.day);
+  p.weekday = weekdayFromDays(days);
   p.hour = static_cast<int>(msOfDay / HOUR_MS);
   p.minute = static_cast<int>((msOfDay % HOUR_MS) / MINUTE_MS);
   return p;
@@ -110,6 +114,21 @@ std::string formatSeattleTime(int64_t utc) {
   int hour12 = p.hour % 12 == 0 ? 12 : p.hour % 12;
   char buf[16];
   snprintf(buf, sizeof buf, "%d:%02d %s", hour12, p.minute, p.hour < 12 ? "AM" : "PM");
+  return buf;
+}
+
+std::string formatSeattleDate(int64_t utc) {
+  SeattleParts p = seattleParts(utc);
+  char buf[32];
+  snprintf(buf, sizeof buf, "%s, %s %d", WEEKDAYS[p.weekday], MONTHS[p.month - 1], p.day);
+  return buf;
+}
+
+std::string formatLastUpdated(int64_t utc) {
+  SeattleParts p = seattleParts(utc);
+  int hour12 = p.hour % 12 == 0 ? 12 : p.hour % 12;
+  char buf[40];
+  snprintf(buf, sizeof buf, "%02d-%s-%04d @ %d:%02d %s", p.day, MONTHS[p.month - 1], p.year, hour12, p.minute, p.hour < 12 ? "am" : "pm");
   return buf;
 }
 

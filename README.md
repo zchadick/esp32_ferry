@@ -9,8 +9,30 @@ The ferry logic is ported from the MagicMirror² module
 [MMM-WaStateFerry](https://github.com/zchadick/MMM-WaStateFerry), without its GPIO and database
 features.
 
-**Status:** work in progress. The ferry logic, unit tests and desktop simulator work. The screen
-design, the map and the board firmware are still to come.
+**Status:** work in progress. The ferry logic, unit tests, desktop simulator and sailing-list screen
+work. The map and the board firmware are still to come.
+
+## The screen
+
+The 800×480 screen has the map on the left (coming in a later step). On the right are the current
+Seattle time and date, the route, the sailings, and when the data was last updated. Each sailing row
+shows:
+
+| Column | Shows |
+|---|---|
+| 1 | Scheduled departure time |
+| 2 | Estimated departure (*italic*, with `Est:` when late), or `Dep:` and the actual departure time for a sailing that has left |
+| 3 | Car icon and drive-up spaces left (*italic* while live), or the last count seen for a departed sailing |
+| 4 | Vessel |
+
+- **Delay colours** (estimated time): 5–30 min late yellow, 31–60 red, over 60 purple.
+- **Space colours:** 50% or less left yellow, 10% or less red, full purple.
+- **Departed** sailings are dimmed. Every sailing that left in the last 30 minutes is shown, or
+  else the single most recent one.
+- **Cancelled** sailings are struck through, including sailings WSF quietly removed from the day's
+  schedule (found by comparing against the season's timetable).
+- The ferry icon in the title pulses while new data loads. If an update fails, the last good data
+  stays on screen and the footer says "(latest update failed)".
 
 ## Setup
 
@@ -65,10 +87,30 @@ a late boat or a cancelled sailing).
 
 Recordings are named `<UTC ms>-<endpoint>-<HTTP status>.json`. They hold only the API responses,
 never the URL or your access code. During replay, each request gets the latest recording of its
-endpoint made at or before the simulated time. `sim/recordings/sample` is a single refresh of the
-Seattle → Bainbridge Island route.
+endpoint made at or before the simulated time.
+
+Included recordings:
+- `sim/recordings/sample`: a single real refresh of the Seattle → Bainbridge Island route.
+- `sim/recordings/scenario-colors`: the same refresh, edited to show every display state:
+  - two late boats (red and yellow estimates)
+  - nearly-full, full and half-full sailings (red, purple and yellow space counts)
+  - a cancelled sailing
+
+  Replay it with `--minutes 20` to also see sailings depart.
 
 `--out DIR` changes where frames are written (default `sim_out/`).
+
+## Fonts
+
+The screen's fonts are generated into `src/ui/fonts/` from Roboto, Roboto Condensed and Font Awesome
+Free icons. The generated files are committed, so you only need to rebuild them after changing
+sizes or glyphs in `tools/fonts/build.mjs`:
+
+```bash
+cd tools/fonts
+npm install
+npm run build
+```
 
 ## Notes
 
@@ -86,3 +128,7 @@ State Ferries. Sailing data comes from the public WSDOT Traveler Information API
 ## License
 
 [MIT](LICENSE)
+
+The generated fonts are derived from [Roboto and Roboto Condensed](https://fonts.google.com/specimen/Roboto)
+(SIL Open Font License 1.1) and [Font Awesome Free 6.7.2](https://fontawesome.com/license/free) icons
+(SIL Open Font License 1.1).

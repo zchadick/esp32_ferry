@@ -15,6 +15,7 @@ constexpr int64_t DAY_MS = 24 * HOUR_MS;
 struct SeattleParts {
   int year, month, day;  // month 1-12
   int hour, minute;      // 24-hour clock
+  int weekday;           // 0 = Sunday
 };
 
 // Days since 1970-01-01 for a calendar date, and back (proleptic Gregorian)
@@ -41,5 +42,11 @@ int64_t seattleMs(const std::string& date, int minutes);
 
 // "9:40 AM" in Seattle time
 std::string formatSeattleTime(int64_t utc);
+
+// "Tuesday, Nov 24" in Seattle time (the date under the clock)
+std::string formatSeattleDate(int64_t utc);
+
+// "24-Nov-2026 @ 2:03 pm" in Seattle time (the "last updated" footer, as in MMM-WaStateFerry)
+std::string formatLastUpdated(int64_t utc);
 
 }  // namespace ferry

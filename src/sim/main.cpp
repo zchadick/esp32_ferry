@@ -132,11 +132,13 @@ int main(int argc, char** argv) {
   sim::displayInit();
   ui::create();
 
+  const std::string latest = (fs::path(options.outDir) / "latest.png").string();
   auto refreshAndSave = [&] {
+    ui::setLoading(true);
     service.refresh();
+    ui::setLoading(false);
     ui::show(service.state(), clock());
     std::string frame = (fs::path(options.outDir) / "frames" / (frameName(clock()) + ".png")).string();
-    std::string latest = (fs::path(options.outDir) / "latest.png").string();
     bool saved = sim::saveFrame(frame) && sim::saveFrame(latest);
     const ferry::FerryState& s = service.state();
     log(saved ? ferry::LogLevel::Info : ferry::LogLevel::Error,
@@ -157,10 +159,17 @@ int main(int argc, char** argv) {
   }
 
   log(ferry::LogLevel::Info, "live mode; open " + (fs::path(options.outDir) / "index.html").string() + " to watch");
+  int64_t savedMinute = clock() / ferry::MINUTE_MS;
   do {
     if (clock() >= service.nextRefreshAt()) {
       refreshAndSave();
+      savedMinute = clock() / ferry::MINUTE_MS;
       if (options.once) break;
+    } else if (clock() / ferry::MINUTE_MS != savedMinute) {
+      // Keep the clock current between refreshes
+      savedMinute = clock() / ferry::MINUTE_MS;
+      ui::tick(clock());
+      sim::saveFrame(latest);
     }
     std::this_thread::sleep_for(std::chrono::seconds(1));
   } while (true);
