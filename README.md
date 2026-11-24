@@ -82,3 +82,7 @@ Seattle → Bainbridge Island route.
 
 Not affiliated with or endorsed by the Washington State Department of Transportation or Washington
 State Ferries. Sailing data comes from the public WSDOT Traveler Information API.
+
+## License
+
+[MIT](LICENSE)
