@@ -1,0 +1,21 @@
+// The settings from config.local.h (or the example's placeholders if it doesn't exist yet)
+#pragma once
+
+#if __has_include("config.local.h")
+#include "config.local.h"
+#else
+#warning "include/config.local.h not found: using the placeholder values in config.example.h"
+#include "config.example.h"
+#endif
+
+#include "ferry_service.h"
+
+inline ferry::Settings appSettings() {
+  ferry::Settings s;
+  s.apiKey = CONFIG_WSDOT_API_KEY;
+  s.departingTerminalId = CONFIG_DEPARTING_TERMINAL_ID;
+  s.arrivingTerminalId = CONFIG_ARRIVING_TERMINAL_ID;
+  s.maxSailings = CONFIG_MAX_SAILINGS;
+  s.updateIntervalMs = CONFIG_UPDATE_INTERVAL_MS;
+  return s;
+}
