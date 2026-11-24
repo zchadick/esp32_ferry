@@ -1,0 +1,103 @@
+# CLAUDE.md
+
+Guidance for Claude Code when working in this repository.
+
+## What this is
+
+A standalone Washington State Ferries monitor for the Waveshare ESP32-S3-LCD-7. The ferry logic is
+ported from the MagicMirror² module [MMM-WaStateFerry](https://github.com/zchadick/MMM-WaStateFerry),
+and its behaviour should match that module unless a difference is listed below.
+
+**Hardware:** ESP32-S3-WROOM-1-N16R8 (16 MB flash, 8 MB OPI PSRAM). 800×480 RGB parallel panel
+(ST7262). **No touch.** The CH422G IO expander drives the backlight (on/off only), LCD reset and SD
+chip select.
+
+**Scope.** Keep it extremely simple:
+- One route (default Seattle 7 → Bainbridge Island 3) and one precomputed basemap for that area.
+- Settings are compile-time only (`include/config.local.h`); reflashing to change them is fine.
+- No touch features, setup portal, GPIO LEDs or buttons, database logging, multi-route support or
+  screen-fade/animation settings.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `lib/ferry_core/` | Ferry logic, plain C++17 with no hardware code. Unit-tested on the host. |
+| `lib/sim_support/` | Simulator replay logic (recording names, picking a recording by time). Unit-tested. |
+| `src/ui/` | The LVGL screen, shared by the board and the simulator. |
+| `src/sim/` | Desktop simulator: headless LVGL display → PNG, curl HTTP, `main`. |
+| `include/` | `config.example.h` (committed), `config.local.h` (git-ignored), `lv_conf.h`, `app_settings.h`, `wsdot_root_ca.h`. |
+| `test/` | Unity tests (`test_*/test_main.cpp`) and shared `fixtures.h`. |
+| `sim/recordings/` | Recorded WSDOT API responses for replay. |
+
+### ferry_core modules
+
+- `pacific_time`: Seattle time from UTC ms, with US daylight-time rules built in (independent of
+  the device's time zone).
+- `wsdot_date`: parses `/Date(ms-0700)/` strings and timetable times of day.
+- `feeds`: parses the WSF JSON responses (ArduinoJson with filters to keep memory low).
+- `delays`: per-vessel delay tracker, cleared on a new service day and after the last sailing.
+- `timetable`: the season's timetable. A sailing missing from today's schedule counts as cancelled.
+- `sailings`: `buildSailings`, which turns the feeds into screen rows.
+- `ferry_service`: one refresh cycle plus `nextRefreshAt()` (regular interval, and one minute before
+  each upcoming scheduled or estimated departure).
+- `platform.h`: the injected `HttpGet`, `Clock` and `Logger`. The board, the simulator and the tests
+  each supply their own. Keep hardware and network code out of `ferry_core`.
+
+## Commands
+
+PlatformIO runs from the project-local virtual environment, and packages download into `.pio-core/`
+(set by `core_dir` in `platformio.ini`), so nothing is installed system-wide.
+
+```bash
+.venv/bin/pio test -e native                    # all unit tests
+.venv/bin/pio run -e sim                        # build the simulator
+.pio/build/sim/program --once                   # live: one refresh → sim_out/latest.png
+.pio/build/sim/program --replay sim/recordings/sample --minutes 60   # replay with a simulated clock
+.pio/build/sim/program --record sim/recordings/<name>                # live, saving responses
+```
+
+Simulator frames go to `sim_out/` (git-ignored): `latest.png`, `frames/<Seattle time>.png`, and
+`index.html`, a viewer that reloads the latest frame. To check a layout, run the simulator and read
+the PNG. The chat panel can't show embedded local images, so link the file for the user instead.
+
+## Conventions
+
+- **Times** are UTC milliseconds (`int64_t`) everywhere. Convert to Seattle time only for display,
+  with `formatSeattleTime` and the other `pacific_time` helpers.
+- **Tests** are written alongside each behaviour change. When porting from MMM-WaStateFerry, port
+  its JS test cases case by case.
+- **No exceptions** in `ferry_core`. Parsers and loaders return `bool` with an error string.
+- **Recordings and logs** must never contain the API key. URLs carry it, so log endpoint names, not
+  URLs.
+
+## Things that differ from MMM-WaStateFerry
+
+- The sailing memory is keyed by scheduled time only, because there's one route.
+- Requests run one after another, not in parallel.
+- There are no buttons, so there's no manual refresh or cooldown. There's no DB logging or
+  multi-page handling.
+- In place of the STATUS and REFRESH LEDs, the screen shows status. The footer already reports a
+  failed update; a title icon that pulses while loading is planned for step 3.
+
+## Gotchas
+
+- **TLS:** WSDOT's certificate chains to *DigiCert TLS RSA4096 Root G5*, which some stores lack,
+  including the macOS system curl (SecureTransport). That curl also rejects `CURLOPT_CAINFO_BLOB`.
+  The root lives in `include/wsdot_root_ca.h`. The simulator writes it to `sim_out/wsdot_root_ca.pem`
+  for `CURLOPT_CAINFO`, and the board uses the same root.
+- **LVGL on macOS:** the `sim` target needs `lib_archive = no`; otherwise the linker drops LVGL's
+  global roots (`_lv_anim_ll` and others).
+- **Replay** freezes vessel data after the last recording, so a boat recorded at the dock keeps its
+  sailing "upcoming". That's expected.
+- **Board (from the Waveshare wiki):** use the Arduino-ESP32 3.x core, ESP32_Display_Panel and LVGL
+  8.4, with PSRAM set to OPI and flash to 16 MB. If the screen is blank after flashing, press RESET.
+
+## Roadmap
+
+1. Core logic and unit tests (done)
+2. Desktop simulator (done)
+3. Sailing-list screen design: delay and space colours, dimmed departed rows, struck-through
+   cancellations, icons
+4. Basemap (pre-rendered with MMM-WaStateFerry's renderer, stored in flash) and live markers
+5. Board target: display, Wi-Fi, SNTP and HTTPS, then flash to the device

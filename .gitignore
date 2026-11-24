@@ -40,3 +40,6 @@ npm-debug.log*
 
 # PlatformIO toolchains and packages (kept inside the project)
 .pio-core/
+
+# Simulator output frames
+sim_out/
