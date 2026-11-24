@@ -37,3 +37,6 @@ npm-debug.log*
 
 # Python virtual environment (PlatformIO)
 .venv/
+
+# PlatformIO toolchains and packages (kept inside the project)
+.pio-core/
