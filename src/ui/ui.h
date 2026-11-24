@@ -1,4 +1,4 @@
-// The screen: map on the left, sailing list on the right (800x480).
+// The screen: map on the left, clock and sailing list on the right (800x480).
 // Shared by the board and the simulator; it only uses LVGL and the ferry state.
 #pragma once
 
@@ -11,7 +11,13 @@ namespace ui {
 // Build the screen's widgets (once, after LVGL and the display are set up)
 void create();
 
-// Show the latest state. `now` is UTC ms (for the "last updated" footer).
+// Show the latest state. `now` is UTC ms.
 void show(const ferry::FerryState& state, int64_t now);
+
+// Keep the clock current: call often (it only redraws when the minute changes)
+void tick(int64_t now);
+
+// The title's ferry icon pulses while new data is loading
+void setLoading(bool loading);
 
 }  // namespace ui

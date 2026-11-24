@@ -21,11 +21,9 @@
 
 #define LV_DPI_DEF 130
 
-// Fonts
+// Fonts: the screen uses its own (src/ui/fonts, built by tools/fonts); this is only LVGL's fallback
 #define LV_FONT_MONTSERRAT_14 1
-#define LV_FONT_MONTSERRAT_20 1
-#define LV_FONT_MONTSERRAT_28 1
-#define LV_FONT_DEFAULT &lv_font_montserrat_20
+#define LV_FONT_DEFAULT &lv_font_montserrat_14
 
 #define LV_USE_LOG 0
 #define LV_USE_PERF_MONITOR 0

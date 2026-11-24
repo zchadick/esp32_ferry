@@ -1,0 +1,11 @@
+{
+  "name": "esp32-ferry-fonts",
+  "private": true,
+  "description": "Converts Roboto, Roboto Condensed and Font Awesome glyphs into LVGL fonts (src/ui/fonts)",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "lv_font_conv": "^1.5.3"
+  }
+}

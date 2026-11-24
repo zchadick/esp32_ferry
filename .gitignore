@@ -43,3 +43,6 @@ npm-debug.log*
 
 # Simulator output frames
 sim_out/
+
+# Font tool downloads
+tools/fonts/.cache/

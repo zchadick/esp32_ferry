@@ -24,7 +24,8 @@ chip select.
 |---|---|
 | `lib/ferry_core/` | Ferry logic, plain C++17 with no hardware code. Unit-tested on the host. |
 | `lib/sim_support/` | Simulator replay logic (recording names, picking a recording by time). Unit-tested. |
-| `src/ui/` | The LVGL screen, shared by the board and the simulator. |
+| `src/ui/` | The LVGL screen, shared by the board and the simulator. `src/ui/fonts/` is generated (see below). |
+| `tools/fonts/` | `build.mjs` turns Roboto, Roboto Condensed and Font Awesome glyphs into LVGL fonts (`npm install && npm run build`). |
 | `src/sim/` | Desktop simulator: headless LVGL display → PNG, curl HTTP, `main`. |
 | `include/` | `config.example.h` (committed), `config.local.h` (git-ignored), `lv_conf.h`, `app_settings.h`, `wsdot_root_ca.h`. |
 | `test/` | Unity tests (`test_*/test_main.cpp`) and shared `fixtures.h`. |
@@ -39,6 +40,9 @@ chip select.
 - `delays`: per-vessel delay tracker, cleared on a new service day and after the last sailing.
 - `timetable`: the season's timetable. A sailing missing from today's schedule counts as cancelled.
 - `sailings`: `buildSailings`, which turns the feeds into screen rows.
+- `presentation`: `presentRow` (text, tone, italic, departed or cancelled for each column), with
+  `delayTone` and `spaceTone`. All the display rules live here, so they're unit-tested. `src/ui`
+  only maps tones to colours and lays things out.
 - `ferry_service`: one refresh cycle plus `nextRefreshAt()` (regular interval, and one minute before
   each upcoming scheduled or estimated departure).
 - `platform.h`: the injected `HttpGet`, `Clock` and `Logger`. The board, the simulator and the tests
@@ -68,6 +72,12 @@ the PNG. The chat panel can't show embedded local images, so link the file for t
 - **Tests** are written alongside each behaviour change. When porting from MMM-WaStateFerry, port
   its JS test cases case by case.
 - **No exceptions** in `ferry_core`. Parsers and loaders return `bool` with an error string.
+- **Screen layout** constants (columns, rows, colours) live at the top of `src/ui/ui.cpp`. After a
+  layout change, check it by replaying `sim/recordings/scenario-colors`, which covers every display
+  state.
+- **Fonts** are generated: change `tools/fonts/build.mjs`, never the `.c` files. The script passes only
+  relative paths to `lv_font_conv`, because the tool copies its command line into each generated
+  file.
 - **Recordings and logs** must never contain the API key. URLs carry it, so log endpoint names, not
   URLs.
 
@@ -77,8 +87,12 @@ the PNG. The chat panel can't show embedded local images, so link the file for t
 - Requests run one after another, not in parallel.
 - There are no buttons, so there's no manual refresh or cooldown. There's no DB logging or
   multi-page handling.
-- In place of the STATUS and REFRESH LEDs, the screen shows status. The footer already reports a
-  failed update; a title icon that pulses while loading is planned for step 3.
+- In place of the STATUS and REFRESH LEDs, the screen shows status: the title's ferry icon pulses
+  while loading (`ui::setLoading`), and the footer reports a failed update. On the board, the
+  refresh must run outside the LVGL loop (for example, in its own FreeRTOS task) for the pulse to
+  animate.
+- The current Seattle time and date are shown at the top right (`ui::tick`).
+- The bottom fade (`fade`, `fadePoint`) and `animationSpeed` were dropped.
 
 ## Gotchas
 
@@ -97,7 +111,7 @@ the PNG. The chat panel can't show embedded local images, so link the file for t
 
 1. Core logic and unit tests (done)
 2. Desktop simulator (done)
-3. Sailing-list screen design: delay and space colours, dimmed departed rows, struck-through
-   cancellations, icons
+3. Sailing-list screen: clock and date, delay and space colours, dimmed departed rows, struck-through
+   cancellations, icons (done)
 4. Basemap (pre-rendered with MMM-WaStateFerry's renderer, stored in flash) and live markers
 5. Board target: display, Wi-Fi, SNTP and HTTPS, then flash to the device
