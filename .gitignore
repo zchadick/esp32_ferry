@@ -44,5 +44,6 @@ npm-debug.log*
 # Simulator output frames
 sim_out/
 
-# Font tool downloads
+# Font and basemap tool downloads
 tools/fonts/.cache/
+tools/basemap/.cache/

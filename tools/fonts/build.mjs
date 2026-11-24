@@ -25,7 +25,7 @@ const SOURCES = {
 // Glyphs
 const ASCII = "0x20-0x7E";
 const ELLIPSIS = "0x2026"; // …
-const ICON = { ferry: "0xE4EA", car: "0xF1B9", arrow: "0xF061" };
+const ICON = { ferry: "0xE4EA", car: "0xF1B9", arrow: "0xF061", anchor: "0xF13D" };
 
 // Each font: one or more [source, ranges] parts merged into a single LVGL font
 const FONTS = [
@@ -38,7 +38,10 @@ const FONTS = [
   // Clock (time only)
   { name: "font_clock", size: 44, parts: [["condensed", ["0x20", "0x30-0x3A", "0x41", "0x4D", "0x50"]]] },
   // Date under the clock, messages and the footer
-  { name: "font_small", size: 18, parts: [["condensed", [ASCII, ELLIPSIS]]] }
+  { name: "font_small", size: 18, parts: [["condensed", [ASCII, ELLIPSIS]]] },
+  // Map: vessel and terminal labels, and the docked-boat anchor
+  { name: "font_map_label", size: 14, parts: [["condensed", [ASCII]]] },
+  { name: "font_map_icon", size: 16, parts: [["icons", [ICON.anchor]]] }
 ];
 
 // Returns the path relative to this folder: lv_font_conv copies its command line into each generated
@@ -83,5 +86,6 @@ ${FONTS.map(f => `LV_FONT_DECLARE(${f.name});  // ${f.size} px`).join("\n")}
 #define ICON_FERRY "\\xEE\\x93\\xAA"  // U+E4EA, in font_title
 #define ICON_CAR "\\xEF\\x86\\xB9"    // U+F1B9, in font_row
 #define ICON_ARROW "\\xEF\\x81\\xA1"  // U+F061, in font_title
+#define ICON_ANCHOR "\\xEF\\x84\\xBD" // U+F13D, in font_map_icon
 `);
 console.log("fonts.h");

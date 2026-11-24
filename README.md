@@ -2,21 +2,25 @@
 
 A standalone Washington State Ferries monitor for the Waveshare ESP32-S3 7-inch display
 (ESP32-S3-LCD-7, 800×480). It shows the live state of one route: upcoming and recently departed
-sailings, estimated departure times worked out from live vessel positions, drive-up spaces, and
-cancellations. A map of the route is planned.
+sailings, estimated departure times worked out from live vessel positions, drive-up spaces,
+cancellations, and a map with the live positions of the boats.
 
 The ferry logic is ported from the MagicMirror² module
 [MMM-WaStateFerry](https://github.com/zchadick/MMM-WaStateFerry), without its GPIO and database
 features.
 
-**Status:** work in progress. The ferry logic, unit tests, desktop simulator and sailing-list screen
-work. The map and the board firmware are still to come.
+> **About this project:** because it's a port of an existing module, it is mostly a product of
+> [Claude](https://claude.com/claude-code), Anthropic's AI assistant. Working from
+> MMM-WaStateFerry and under the author's direction, Claude wrote most of the code, tests, tools,
+> and documentation here.
+
+**Status:** work in progress. The ferry logic, unit tests, desktop simulator, sailing list and map
+work. The board firmware is still to come.
 
 ## The screen
 
-The 800×480 screen has the map on the left (coming in a later step). On the right are the current
-Seattle time and date, the route, the sailings, and when the data was last updated. Each sailing row
-shows:
+The 800×480 screen has the map on the left. On the right are the current Seattle time and date, the
+route, the sailings, and when the data was last updated. Each sailing row shows:
 
 | Column | Shows |
 |---|---|
@@ -33,6 +37,21 @@ shows:
   schedule (found by comparing against the season's timetable).
 - The ferry icon in the title pulses while new data loads. If an update fails, the last good data
   stays on screen and the footer says "(latest update failed)".
+
+### Map
+
+The map of the route's area (land, water, depth bands, contours and coastline from NOAA charts)
+is drawn once on a computer and stored in flash. Live markers are drawn on top of it, as in
+MMM-WaStateFerry:
+
+- **Ferries** in service: an arrow pointing the way the boat is heading, or an anchor when docked,
+  with the vessel's abbreviation below. Boats on your route are coloured by where they're heading
+  (blue: to the departing terminal; sand: to the arriving terminal). Docked route boats are dark.
+  Other boats are drawn faintly.
+- **Terminals:** a square with the terminal's name above. Labels can overlap at busy terminals.
+
+Vessel abbreviations and terminal positions are loaded with the first refresh, then once a day. A
+failed load keeps the previous data and is retried an hour later.
 
 ## Setup
 
@@ -97,6 +116,8 @@ Included recordings:
   - a cancelled sailing
 
   Replay it with `--minutes 20` to also see sailings depart.
+- `sim/recordings/scenario-headings`: 360 boats on the map, one for every heading from 0° to 359°.
+  It's a regression check for the arrow drawing (see Notes).
 
 `--out DIR` changes where frames are written (default `sim_out/`).
 
@@ -112,6 +133,24 @@ npm install
 npm run build
 ```
 
+## Map (basemap)
+
+The basemap is generated into `src/ui/map/` by `tools/basemap/build.mjs`. The script fetches
+MMM-WaStateFerry at a fixed commit and uses its own renderer and NOAA-derived map data. It then
+converts the result into a 340×480 image in the panel's colour format, with the edges faded to
+black. The generated files are committed. To change the area or the colours, edit
+`tools/basemap/map.json` and run:
+
+```bash
+cd tools/basemap
+npm install
+npm run build
+```
+
+The area uses the longitudes of MMM-WaStateFerry's README example (−122.6143 to −122.29558).
+Its latitudes are extended around the same centre to fill the screen's taller map area (about
+47.80 to 47.50, from Kingston to Vashon).
+
 ## Notes
 
 - **WSDOT's TLS certificate** chains to *DigiCert TLS RSA4096 Root G5*, which some certificate
@@ -119,11 +158,16 @@ npm run build
   `include/wsdot_root_ca.h`. The simulator uses it, and the board will too.
 - **All times are Seattle time.** The US daylight-time rules are built in, so the device's own time
   zone doesn't matter.
+- **Vessel arrows are drawn as two triangles.** LVGL 8 can loop forever drawing a concave polygon
+  at some angles, and the notched arrow is concave.
 
 ## Disclaimer
 
-Not affiliated with or endorsed by the Washington State Department of Transportation or Washington
-State Ferries. Sailing data comes from the public WSDOT Traveler Information API.
+Not affiliated with or endorsed by the Washington State Department of Transportation, Washington
+State Ferries, or NOAA. Sailing data comes from the public WSDOT Traveler Information API. The map
+is derived from NOAA Electronic Navigational Charts (see MMM-WaStateFerry's
+[`map_data/README.md`](https://github.com/zchadick/MMM-WaStateFerry/blob/main/map_data/README.md)).
+**It is not an official NOAA chart and is not for navigation.**
 
 ## License
 

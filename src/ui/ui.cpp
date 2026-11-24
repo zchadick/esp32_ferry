@@ -6,6 +6,8 @@
 #include <vector>
 
 #include "fonts/fonts.h"
+#include "map/basemap.h"
+#include "map_layer.h"
 #include "pacific_time.h"
 #include "presentation.h"
 
@@ -15,7 +17,7 @@ namespace {
 
 // ---- Layout (800x480) ----
 constexpr int SCREEN_W = 800;
-constexpr int MAP_W = 340;               // left: map (step 4)
+constexpr int MAP_W = BASEMAP_WIDTH;     // left: map (src/ui/map, built by tools/basemap)
 constexpr int PANEL_X = MAP_W + 16;      // right: clock, title, rows, footer
 constexpr int PANEL_W = SCREEN_W - 12 - PANEL_X;
 constexpr int TITLE_Y = 84;
@@ -142,15 +144,7 @@ void create() {
   lv_obj_set_style_bg_color(screen, BACKGROUND, 0);
   lv_obj_clear_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
 
-  // Map placeholder (step 4)
-  lv_obj_t* map = lv_obj_create(screen);
-  lv_obj_remove_style_all(map);
-  lv_obj_set_size(map, MAP_W, 480);
-  lv_obj_set_style_bg_color(map, lv_color_hex(0x1f3a52), 0);
-  lv_obj_set_style_bg_opa(map, LV_OPA_COVER, 0);
-  lv_obj_t* mapLabel = makeLabel(map, &font_small, DIMMED);
-  lv_label_set_text(mapLabel, "map (step 4)");
-  lv_obj_center(mapLabel);
+  createMap(screen);
 
   // Clock and date, top right
   clockTime = makeLabel(screen, &font_clock, NORMAL);
@@ -202,6 +196,7 @@ void show(const ferry::FerryState& state, int64_t now) {
     return;
   }
 
+  showMapMarkers(state.map);
   lv_obj_clear_flag(titleIcon, LV_OBJ_FLAG_HIDDEN);
   std::string titleText = state.departingTerminalName + " #666666 " ICON_ARROW "# " + state.arrivingTerminalName;
   lv_label_set_text(title, titleText.c_str());

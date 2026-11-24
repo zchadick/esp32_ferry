@@ -22,6 +22,18 @@ std::optional<int> optionalInt(JsonVariantConst value) {
   return std::nullopt;
 }
 
+std::optional<double> optionalNumber(JsonVariantConst value) {
+  if (value.is<double>() || value.is<long long>()) return value.as<double>();
+  return std::nullopt;
+}
+
+std::string trimmed(const char* text) {
+  std::string s = text ? text : "";
+  size_t start = s.find_first_not_of(" \t\r\n");
+  size_t end = s.find_last_not_of(" \t\r\n");
+  return start == std::string::npos ? "" : s.substr(start, end - start + 1);
+}
+
 }  // namespace
 
 bool parseSchedule(const std::string& json, Schedule& out, std::string& error) {
@@ -56,7 +68,8 @@ bool parseVessels(const std::string& json, std::vector<VesselLocation>& out, std
   out.clear();
   JsonDocument filter;
   JsonObject v = filter[0].to<JsonObject>();
-  for (const char* key : {"VesselID", "VesselName", "DepartingTerminalID", "AtDock", "ScheduledDeparture", "LeftDock"}) {
+  for (const char* key : {"VesselID", "VesselName", "DepartingTerminalID", "AtDock", "ScheduledDeparture", "LeftDock",
+                          "ArrivingTerminalID", "InService", "Latitude", "Longitude", "Heading"}) {
     v[key] = true;
   }
 
@@ -70,6 +83,11 @@ bool parseVessels(const std::string& json, std::vector<VesselLocation>& out, std
     vessel.atDock = item["AtDock"] | false;
     vessel.scheduledDeparture = parseWsdotDate(item["ScheduledDeparture"] | "");
     vessel.leftDock = parseWsdotDate(item["LeftDock"] | "");
+    vessel.arrivingTerminalId = item["ArrivingTerminalID"] | 0;
+    vessel.inService = item["InService"] | false;
+    vessel.latitude = optionalNumber(item["Latitude"]);
+    vessel.longitude = optionalNumber(item["Longitude"]);
+    vessel.heading = optionalNumber(item["Heading"]).value_or(0);
     out.push_back(std::move(vessel));
   }
   return true;
@@ -185,6 +203,36 @@ bool parseTimetable(const std::string& json, std::vector<TimetableGroup>& out, s
       group.journeys.push_back(std::move(entry));
     }
     out.push_back(std::move(group));
+  }
+  return true;
+}
+
+bool parseVesselBasics(const std::string& json, std::vector<VesselBasic>& out, std::string& error) {
+  out.clear();
+  JsonDocument filter;
+  JsonObject v = filter[0].to<JsonObject>();
+  v["VesselID"] = true;
+  v["VesselAbbrev"] = true;
+
+  JsonDocument doc;
+  if (!deserialize(json, doc, filter, error)) return false;
+  for (JsonObjectConst item : doc.as<JsonArrayConst>()) out.push_back({item["VesselID"] | 0, item["VesselAbbrev"] | ""});
+  return true;
+}
+
+bool parseTerminalLocations(const std::string& json, std::vector<TerminalLocation>& out, std::string& error) {
+  out.clear();
+  JsonDocument filter;
+  JsonObject t = filter[0].to<JsonObject>();
+  for (const char* key : {"TerminalID", "TerminalName", "Latitude", "Longitude"}) t[key] = true;
+
+  JsonDocument doc;
+  if (!deserialize(json, doc, filter, error)) return false;
+  for (JsonObjectConst item : doc.as<JsonArrayConst>()) {
+    std::optional<double> lat = optionalNumber(item["Latitude"]);
+    std::optional<double> lon = optionalNumber(item["Longitude"]);
+    if (!lat || !lon) continue;
+    out.push_back({item["TerminalID"] | 0, trimmed(item["TerminalName"] | ""), *lat, *lon});
   }
   return true;
 }

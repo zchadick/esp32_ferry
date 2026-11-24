@@ -31,6 +31,26 @@ struct VesselLocation {
   bool atDock = false;
   std::optional<int64_t> scheduledDeparture;
   std::optional<int64_t> leftDock;
+  // For the map
+  int arrivingTerminalId = 0;  // 0 when not set
+  bool inService = false;
+  std::optional<double> latitude;
+  std::optional<double> longitude;
+  double heading = 0;  // degrees clockwise from north
+};
+
+// ---- vesselbasics (vessel abbreviations, for map labels) ----
+struct VesselBasic {
+  int vesselId = 0;
+  std::string abbrev;
+};
+
+// ---- terminallocations (terminal positions, for the map) ----
+struct TerminalLocation {
+  int terminalId = 0;
+  std::string name;  // trimmed
+  double latitude = 0;
+  double longitude = 0;
 };
 
 // ---- terminalsailingspace (one departing terminal) ----
@@ -97,5 +117,8 @@ bool parseSeasons(const std::string& json, std::vector<Season>& out, std::string
 bool parseRoutes(const std::string& json, std::vector<RouteInfo>& out, std::string& error);
 bool parseSchedRoutes(const std::string& json, std::vector<SchedRoute>& out, std::string& error);
 bool parseTimetable(const std::string& json, std::vector<TimetableGroup>& out, std::string& error);
+bool parseVesselBasics(const std::string& json, std::vector<VesselBasic>& out, std::string& error);
+// Terminals without a numeric position are left out
+bool parseTerminalLocations(const std::string& json, std::vector<TerminalLocation>& out, std::string& error);
 
 }  // namespace ferry
