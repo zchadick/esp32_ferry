@@ -8,9 +8,11 @@ A standalone Washington State Ferries monitor for the Waveshare ESP32-S3-LCD-7. 
 ported from the MagicMirror² module [MMM-WaStateFerry](https://github.com/zchadick/MMM-WaStateFerry),
 and its behaviour should match that module unless a difference is listed below.
 
-**Hardware:** ESP32-S3-WROOM-1-N16R8 (16 MB flash, 8 MB OPI PSRAM). 800×480 RGB parallel panel
-(ST7262). **No touch.** The CH422G IO expander drives the backlight (on/off only), LCD reset and SD
-chip select.
+**Hardware:** ESP32-S3 (16 MB flash, 8 MB OPI PSRAM). 800×480 RGB parallel panel (ST7262). The
+development board is the ESP32-S3-Touch-LCD-7: the same panel, module and CH422G, plus a GT911 touch
+controller on I2C that isn't used, so the firmware also runs on the no-touch ESP32-S3-LCD-7. The
+CH422G IO expander drives touch reset (EXIO1), the backlight (EXIO2, on/off only), LCD reset (EXIO3)
+and SD chip select (EXIO4).
 
 **Scope.** Keep it extremely simple:
 - One route (default Seattle 7 → Bainbridge Island 3) and one precomputed basemap for that area.
@@ -65,7 +67,16 @@ PlatformIO runs from the project-local virtual environment, and packages downloa
 .pio/build/sim/program --once                   # live: one refresh → sim_out/latest.png
 .pio/build/sim/program --replay sim/recordings/sample --minutes 60   # replay with a simulated clock
 .pio/build/sim/program --record sim/recordings/<name>                # live, saving responses
+.venv/bin/pio run -e esp32s3 -t upload          # build and flash the board
+.venv/bin/esptool --port <port> flash-id        # check the connection: chip, flash size and PSRAM
 ```
+
+**Board connection:** use the board's **UART** USB-C port (a CH343 USB-serial chip), with the
+UART1/UART2 switch next to it in **UART1**. In UART2 the port shows up but the chip never answers.
+The native USB port doesn't enumerate. Flashing resets the board automatically; if it can't connect,
+hold BOOT, press RESET, then release BOOT. esptool lives in `.venv/` too:
+`.venv/bin/pip install --only-binary=cryptography esptool` (there's no prebuilt `cryptography` for
+every Python and macOS combination, and building it from source needs Rust and OpenSSL).
 
 Simulator frames go to `sim_out/` (git-ignored): `latest.png`, `frames/<Seattle time>.png`, and
 `index.html`, a viewer that reloads the latest frame. To check a layout, run the simulator and read
