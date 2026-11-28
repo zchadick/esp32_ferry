@@ -4,6 +4,7 @@
 #include <HTTPClient.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
+#include <WiFiMulti.h>
 #include <sys/time.h>
 #include <time.h>
 
@@ -16,6 +17,12 @@ namespace {
 
 // Any time before this means the clock hasn't been set yet (2024-01-01)
 constexpr time_t kValidAfter = 1704067200;
+
+// The known networks (config.local.h). run() scans and joins the strongest one in range.
+WiFiMulti g_wifiMulti;
+
+// Time allowed to join a network once the scan has picked it
+constexpr uint32_t kJoinTimeoutMs = 10000;
 
 // Collects a response body. Large bodies (the season's timetable) land in PSRAM, because big
 // allocations go there automatically when PSRAM is enabled.
@@ -46,11 +53,22 @@ void wifiStart() {
     WiFi.setHostname(CONFIG_HOSTNAME);  // the name the router sees (DHCP); must come before WiFi.mode()
 #endif
     WiFi.mode(WIFI_STA);
-    WiFi.setAutoReconnect(true);
-    WiFi.begin(CONFIG_WIFI_SSID, CONFIG_WIFI_PASSWORD);
+    // Reconnecting is left to wifiKeepConnected(), which scans again and so can also switch to the
+    // other network. The driver's own auto-reconnect would only retry the last one.
+    WiFi.setAutoReconnect(false);
+    g_wifiMulti.addAP(CONFIG_WIFI_SSID, CONFIG_WIFI_PASSWORD);
+#ifdef CONFIG_WIFI_SSID_2
+    g_wifiMulti.addAP(CONFIG_WIFI_SSID_2, CONFIG_WIFI_PASSWORD_2);
+#endif
+}
+
+void wifiKeepConnected() {
+    if (!wifiConnected()) g_wifiMulti.run(kJoinTimeoutMs);
 }
 
 bool wifiConnected() { return WiFi.status() == WL_CONNECTED; }
+
+std::string wifiNetworkName() { return WiFi.SSID().c_str(); }
 
 void timeStart() { configTime(0, 0, "pool.ntp.org", "time.google.com", "time.nist.gov"); }
 

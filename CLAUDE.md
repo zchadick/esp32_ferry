@@ -32,7 +32,7 @@ The board runs only what the ferry monitor needs, and sends as little off the de
 - **No third-party analytics, telemetry or cloud services**, such as ESP Insights or RainMaker,
   and no crash or usage reporting.
 - **Only this traffic leaves the device:**
-  - Wi-Fi join and DHCP with the router. The network name comes from the optional
+  - Wi-Fi scan, join and DHCP with the router. The network name comes from the optional
     `CONFIG_HOSTNAME` in `config.local.h`; keep the name itself out of tracked files.
   - DNS lookups through the router.
   - SNTP time sync (`pool.ntp.org`, `time.google.com`, `time.nist.gov`).
@@ -173,6 +173,9 @@ Then update the table above. Don't use the `stable` URL: it moves, so builds sto
    ```
    Then edit `include/config.local.h`:
    - `CONFIG_WIFI_SSID`, `CONFIG_WIFI_PASSWORD`: your 2.4 GHz Wi-Fi network (the ESP32-S3 has no 5 GHz).
+   - `CONFIG_WIFI_SSID_2`, `CONFIG_WIFI_PASSWORD_2`: an optional second network, for a board that moves
+     between two places. Leave the placeholders if there's only one. The board scans and joins the
+     strongest known network in range (Arduino's `WiFiMulti`), at start-up and again after a drop.
    - `CONFIG_WSDOT_API_KEY`: a free WSDOT access code from <https://wsdot.wa.gov/traffic/api/>.
    - The route and display settings can stay at their defaults.
 
