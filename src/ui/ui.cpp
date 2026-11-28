@@ -26,15 +26,15 @@ constexpr int ROW_PITCH = 38;
 constexpr int MAX_ROWS = 8;              // departed (last 30 min) + upcoming
 
 // Columns, as x offsets within the panel
-constexpr int COL_SCHEDULED_W = 88;      // right-aligned
-constexpr int COL_ESTIMATE_X = 100;
-constexpr int COL_ESTIMATE_W = 136;
-constexpr int COL_ICON_X = 240;
-constexpr int COL_COUNT_X = 270;
-constexpr int COL_COUNT_W = 42;
-constexpr int COL_VESSEL_X = 314;
+constexpr int COL_SCHEDULED_W = 104;     // right-aligned; fits "12:30 PM"
+constexpr int COL_ESTIMATE_X = 114;
+constexpr int COL_ESTIMATE_W = 156;      // fits "Dep: 12:30 PM"
+constexpr int COL_ICON_X = 274;
+constexpr int COL_COUNT_X = 304;
+constexpr int COL_COUNT_W = 46;
+constexpr int COL_VESSEL_X = 352;        // three-letter vessel abbreviation
 
-// ---- Colours (MMM-WaStateFerry's palette, brightened a little for an LCD) ----
+// ---- Colors (MMM-WaStateFerry's palette, brightened a little for an LCD) ----
 const lv_color_t BACKGROUND = lv_color_hex(0x000000);
 const lv_color_t NORMAL = lv_color_hex(0xdddddd);
 const lv_color_t DIMMED = lv_color_hex(0x999999);
@@ -42,7 +42,7 @@ const lv_color_t FAINT = lv_color_hex(0x666666);
 const lv_color_t YELLOW = lv_color_hex(0xffcc00);
 const lv_color_t RED = lv_color_hex(0xff6b6b);
 const lv_color_t PURPLE = lv_color_hex(0xc77dff);
-constexpr lv_opa_t DEPARTED_OPA = LV_OPA_40;
+constexpr lv_opa_t DEPARTED_OPA = LV_OPA_60;  // past sailings: lighter than MMM-WaStateFerry, readable on the LCD
 
 lv_color_t colorFor(ferry::Tone tone) {
   switch (tone) {
@@ -72,6 +72,7 @@ lv_obj_t* message = nullptr;
 lv_obj_t* footer = nullptr;
 std::vector<RowWidgets> rows;
 int64_t shownMinute = -1;
+int64_t shownSecond = -1;
 bool loading = false;
 
 lv_obj_t* makeLabel(lv_obj_t* parent, const lv_font_t* font, lv_color_t color) {
@@ -110,23 +111,25 @@ RowWidgets makeRow(lv_obj_t* screen, int index) {
   return r;
 }
 
-void setCell(lv_obj_t* label, const ferry::Cell& cell, bool cancelled) {
+void setCell(lv_obj_t* label, const ferry::Cell& cell, bool canceled) {
   lv_label_set_text(label, cell.text.c_str());
   lv_obj_set_style_text_color(label, colorFor(cell.tone), 0);
   lv_obj_set_style_text_font(label, cell.italic ? &font_row_italic : &font_row, 0);
-  lv_obj_set_style_text_decor(label, cancelled ? LV_TEXT_DECOR_STRIKETHROUGH : LV_TEXT_DECOR_NONE, 0);
+  lv_obj_set_style_text_decor(label, canceled ? LV_TEXT_DECOR_STRIKETHROUGH : LV_TEXT_DECOR_NONE, 0);
 }
 
-void showRow(RowWidgets& r, const ferry::RowView& view) {
-  setCell(r.scheduled, view.scheduled, view.cancelled);
-  setCell(r.estimate, view.estimate, view.cancelled);
-  setCell(r.count, view.spaces, view.cancelled);
-  setCell(r.vessel, view.vessel, view.cancelled);
-  // The car icon takes the count's colour, never italic
+void showRow(RowWidgets& r, const ferry::RowView& view, int fadePercent) {
+  setCell(r.scheduled, view.scheduled, view.canceled);
+  setCell(r.estimate, view.estimate, view.canceled);
+  setCell(r.count, view.spaces, view.canceled);
+  setCell(r.vessel, view.vessel, view.canceled);
+  // The car icon takes the count's color, never italic
   lv_obj_set_style_text_color(r.icon, colorFor(view.spaces.tone), 0);
-  lv_obj_set_style_text_decor(r.icon, view.cancelled ? LV_TEXT_DECOR_STRIKETHROUGH : LV_TEXT_DECOR_NONE, 0);
+  lv_obj_set_style_text_decor(r.icon, view.canceled ? LV_TEXT_DECOR_STRIKETHROUGH : LV_TEXT_DECOR_NONE, 0);
   // Departed rows are dimmed as a whole
-  lv_obj_set_style_opa(r.container, view.departed ? DEPARTED_OPA : LV_OPA_COVER, 0);
+  // Departed rows are dimmed as a whole, and the last rows of a full list fade out
+  int opa = (view.departed ? DEPARTED_OPA : LV_OPA_COVER) * fadePercent / 100;
+  lv_obj_set_style_opa(r.container, static_cast<lv_opa_t>(opa), 0);
   lv_obj_clear_flag(r.container, LV_OBJ_FLAG_HIDDEN);
 }
 
@@ -135,7 +138,9 @@ void showMessage(const std::string& text) {
   lv_obj_clear_flag(message, LV_OBJ_FLAG_HIDDEN);
 }
 
-void pulse(void* icon, int32_t opa) { lv_obj_set_style_opa(static_cast<lv_obj_t*>(icon), static_cast<lv_opa_t>(opa), 0); }
+// While new data loads, the title's ferry icon turns yellow. (MMM-WaStateFerry pulses it; on the
+// board, redrawing it continuously during a refresh made the whole screen jitter.)
+void showLoadingColor(bool on) { lv_obj_set_style_text_color(titleIcon, on ? YELLOW : NORMAL, 0); }
 
 }  // namespace
 
@@ -148,6 +153,7 @@ void create() {
 
   // Clock and date, top right
   clockTime = makeLabel(screen, &font_clock, NORMAL);
+  lv_label_set_recolor(clockTime, true);  // the colon blinks by turning background-colored
   lv_obj_align(clockTime, LV_ALIGN_TOP_RIGHT, -12, 2);
   clockDate = makeLabel(screen, &font_small, DIMMED);
   lv_obj_align(clockDate, LV_ALIGN_TOP_RIGHT, -12, 52);
@@ -176,10 +182,20 @@ void create() {
 }
 
 void tick(int64_t now) {
+  int64_t second = now / 1000;
+  if (second == shownSecond) return;
+  shownSecond = second;
+
+  // The colon shows on even seconds and is drawn in the background color on odd ones, so the
+  // time never shifts sideways
+  std::string time = ferry::formatSeattleTime(now);
+  size_t colon = time.find(':');
+  if (second % 2 != 0 && colon != std::string::npos) time.replace(colon, 1, "#000000 :#");
+  lv_label_set_text(clockTime, time.c_str());
+
   int64_t minute = now / ferry::MINUTE_MS;
   if (minute == shownMinute) return;
   shownMinute = minute;
-  lv_label_set_text(clockTime, ferry::formatSeattleTime(now).c_str());
   lv_label_set_text(clockDate, ferry::formatSeattleDate(now).c_str());
 }
 
@@ -203,32 +219,19 @@ void show(const ferry::FerryState& state, int64_t now) {
 
   if (state.sailings.empty()) showMessage("No upcoming sailings today.");
   size_t count = std::min(state.sailings.size(), rows.size());
-  for (size_t i = 0; i < count; i++) showRow(rows[i], ferry::presentRow(state.sailings[i]));
+  for (size_t i = 0; i < count; i++) showRow(rows[i], ferry::presentRow(state.sailings[i]), ferry::rowFadePercent(i));
 
   std::string updated = "last updated on " + ferry::formatLastUpdated(state.lastUpdatedMs);
   if (state.lastRefreshFailed) updated += " (latest update failed)";
   lv_label_set_text(footer, updated.c_str());
 }
 
+void showStatus(const std::string& text) { showMessage(text); }
+
 void setLoading(bool on) {
   if (on == loading) return;
   loading = on;
-  lv_anim_del(titleIcon, pulse);
-  if (!on) {
-    lv_obj_set_style_opa(titleIcon, LV_OPA_COVER, 0);
-    return;
-  }
-  // Fades to 25% and back every 2 seconds, like MMM-WaStateFerry
-  lv_anim_t a;
-  lv_anim_init(&a);
-  lv_anim_set_var(&a, titleIcon);
-  lv_anim_set_exec_cb(&a, pulse);
-  lv_anim_set_values(&a, LV_OPA_COVER, LV_OPA_20);
-  lv_anim_set_time(&a, 1000);
-  lv_anim_set_playback_time(&a, 1000);
-  lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
-  lv_anim_set_path_cb(&a, lv_anim_path_ease_in_out);
-  lv_anim_start(&a);
+  showLoadingColor(on);
 }
 
 }  // namespace ui

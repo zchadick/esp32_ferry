@@ -1,6 +1,6 @@
 // The season's published timetable for the route (WSF schedule API `sailings`). WSF cancels most
 // sailings by removing them from today's schedule rather than flagging them, so a timetable sailing
-// missing from `scheduletoday` is treated as cancelled (see sailings.h).
+// missing from `scheduletoday` is treated as canceled (see sailings.h).
 // Loaded once per service day (first refresh of the day), kept in memory only. Only simple
 // two-terminal routes are supported: multi-stop timetables don't say where each departure goes.
 #pragma once

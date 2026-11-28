@@ -1,5 +1,5 @@
 // Cancellations from the season's timetable: sailings WSF removed from today's schedule show as
-// cancelled (ported from MMM-WaStateFerry tests/timetable.test.js). Stand-in timetables shaped like
+// canceled (ported from MMM-WaStateFerry tests/timetable.test.js). Stand-in timetables shaped like
 // WSF's `sailings` response; no network.
 #include <unity.h>
 
@@ -111,7 +111,7 @@ void test_variant_without_extras_wins() {
   threeBoat.push_back({11, 0});
   auto expected = expectedSailings(parsed(groupsJson({group("Saturday, Sunday and Holidays", threeBoat)})), 3, "2026-10-31", satWeekend());
   TEST_ASSERT_TRUE(expected.has_value());
-  assertTimes(satWeekend(), timesOf(*expected), "no extra sailings called cancelled");
+  assertTimes(satWeekend(), timesOf(*expected), "no extra sailings called canceled");
 }
 
 void test_sailing_in_repeated_hour_matches_wsf_timestamp() {

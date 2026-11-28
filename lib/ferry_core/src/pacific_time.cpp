@@ -132,4 +132,18 @@ std::string formatLastUpdated(int64_t utc) {
   return buf;
 }
 
+int64_t nextSeattleTimeOfDay(int64_t utc, int hour, int minute) {
+  SeattleParts today = seattleParts(utc);
+  int64_t days = daysFromCivil(today.year, today.month, today.day);
+  for (int step = 0; step < 3; step++) {
+    int y, m, d;
+    civilFromDays(days + step, y, m, d);
+    char date[16];
+    snprintf(date, sizeof date, "%04d-%02d-%02d", y, m, d);
+    int64_t candidate = seattleMs(date, hour * 60 + minute);
+    if (candidate > utc) return candidate;
+  }
+  return utc + DAY_MS;  // not reached
+}
+
 }  // namespace ferry

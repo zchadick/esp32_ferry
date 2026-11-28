@@ -62,7 +62,7 @@ void FerryService::refresh() {
   if (!haveSpace) log_(LogLevel::Warn, spaceError);
 
   // Today's timetable sailings (loaded on the first refresh of each service day). Missing if unavailable:
-  // then only WSF's cancelled flag marks cancellations.
+  // then only WSF's canceled flag marks cancellations.
   std::vector<int64_t> scheduledMs;
   for (const ScheduledSailing& s : schedule.sailings) scheduledMs.push_back(s.departingMs);
   std::optional<std::vector<ExpectedSailing>> expected =
@@ -80,6 +80,10 @@ void FerryService::refresh() {
   BuildResult built = buildSailings(input, delays_, memory_);
 
   refreshReference();
+  for (SailingRow& row : built.sailings) {
+    auto abbrev = reference_.abbrevByName.find(row.vesselName);
+    row.vesselAbbrev = abbrev != reference_.abbrevByName.end() ? abbrev->second : "";
+  }
   state_.map = buildMapMarkers(vessels, built.routeVesselIds, settings_.departingTerminalId, settings_.arrivingTerminalId,
                                reference_);
 
@@ -113,7 +117,11 @@ void FerryService::refreshReference() {
     return;
   }
   reference_.abbrevById.clear();
-  for (const VesselBasic& b : basics) reference_.abbrevById[b.vesselId] = b.abbrev;
+  reference_.abbrevByName.clear();
+  for (const VesselBasic& b : basics) {
+    reference_.abbrevById[b.vesselId] = b.abbrev;
+    if (!b.name.empty() && !b.abbrev.empty()) reference_.abbrevByName[b.name] = b.abbrev;
+  }
   reference_.terminals = std::move(terminals);
   referenceLoadedAt_ = now;
   referenceFailedAt_.reset();

@@ -1,7 +1,7 @@
 # esp32_ferry
 
 A standalone Washington State Ferries monitor for the Waveshare ESP32-S3 7-inch display
-(ESP32-S3-LCD-7, 800×480). It shows the live state of one route: upcoming and recently departed
+(ESP32-S3-LCD-7 or ESP32-S3-Touch-LCD-7, 800×480; touch isn't used). It shows the live state of one route: upcoming and recently departed
 sailings, estimated departure times worked out from live vessel positions, drive-up spaces,
 cancellations, and a map with the live positions of the boats.
 
@@ -14,29 +14,35 @@ features.
 > MMM-WaStateFerry and under the author's direction, Claude wrote most of the code, tests, tools,
 > and documentation here.
 
-**Status:** work in progress. The ferry logic, unit tests, desktop simulator, sailing list and map
-work. The board firmware is still to come.
+**Status:** working on the hardware. The firmware has been built, flashed and run on a Waveshare
+ESP32-S3-Touch-LCD-7: it connects to Wi-Fi, sets its clock over the internet, fetches the live WSF
+data over HTTPS and shows the full screen (sailings, clock and map). Still to do: a full day's run
+to check memory use and the overnight service-day change.
 
 ## The screen
 
-The 800×480 screen has the map on the left. On the right are the current Seattle time and date, the
-route, the sailings, and when the data was last updated. Each sailing row shows:
+The 800×480 screen has the map on the left. On the right are the current Seattle time and date (the
+colon blinks once a second), the route, the sailings, and when the data was last updated. Up to 8
+rows fit: by default 7 upcoming sailings plus the most recent departure. Each sailing row shows:
 
 | Column | Shows |
 |---|---|
 | 1 | Scheduled departure time |
 | 2 | Estimated departure (*italic*, with `Est:` when late), or `Dep:` and the actual departure time for a sailing that has left |
 | 3 | Car icon and drive-up spaces left (*italic* while live), or the last count seen for a departed sailing |
-| 4 | Vessel |
+| 4 | Vessel, as WSF's three-letter abbreviation (e.g. WEN for Wenatchee) |
 
-- **Delay colours** (estimated time): 5–30 min late yellow, 31–60 red, over 60 purple.
-- **Space colours:** 50% or less left yellow, 10% or less red, full purple.
+- **Delay colors** (estimated time): 5–30 min late yellow, 31–60 red, over 60 purple.
+- **Space colors:** 50% or less left yellow, 10% or less red, full purple.
 - **Departed** sailings are dimmed. Every sailing that left in the last 30 minutes is shown, or
   else the single most recent one.
-- **Cancelled** sailings are struck through, including sailings WSF quietly removed from the day's
+- **Canceled** sailings are struck through, including sailings WSF quietly removed from the day's
   schedule (found by comparing against the season's timetable).
-- The ferry icon in the title pulses while new data loads. If an update fails, the last good data
-  stays on screen and the footer says "(latest update failed)".
+- **Fade:** rows 7 and 8, the bottom of the list, are shown at 60% and 35% brightness, a stepped
+  version of MMM-WaStateFerry's fade. It goes by screen position, so a list of 6 rows or fewer
+  doesn't fade.
+- The ferry icon in the title turns **yellow** while new data loads (for at least 2 seconds). If an
+  update fails, the last good data stays on screen and the footer says "(latest update failed)".
 
 ### Map
 
@@ -45,7 +51,7 @@ is drawn once on a computer and stored in flash. Live markers are drawn on top o
 MMM-WaStateFerry:
 
 - **Ferries** in service: an arrow pointing the way the boat is heading, or an anchor when docked,
-  with the vessel's abbreviation below. Boats on your route are coloured by where they're heading
+  with the vessel's abbreviation below. Boats on your route are colored by where they're heading
   (blue: to the departing terminal; sand: to the arriving terminal). Docked route boats are dark.
   Other boats are drawn faintly.
 - **Terminals:** a square with the terminal's name above. Labels can overlap at busy terminals.
@@ -59,15 +65,19 @@ failed load keeps the previous data and is retried an hour later.
 
    ```bash
    python3 -m venv .venv
-   .venv/bin/pip install platformio
+   .venv/bin/pip install platformio==6.2.0
+   .venv/bin/pip install --only-binary=cryptography esptool==5.7.0
    ```
 
    PlatformIO's toolchains and libraries download into `.pio-core/` in the project (see
-   `platformio.ini`), not `~/.platformio`.
+   `platformio.ini`), not `~/.platformio`. esptool is only needed for checking the board connection
+   by hand. `--only-binary=cryptography` stops pip trying to build `cryptography` from source, which
+   needs Rust and OpenSSL. On Windows, use `.venv\Scripts\` in place of `.venv/bin/`.
 
 2. Copy `include/config.example.h` to `include/config.local.h` and fill in your Wi-Fi details,
    [WSDOT Traveler Information API](https://wsdot.wa.gov/traffic/api/) access code, and route.
-   Git ignores `config.local.h`.
+   Git ignores `config.local.h`. The Wi-Fi network must be 2.4 GHz. Never commit this file, and
+   don't share built firmware (`.bin`) files either: they contain these values.
 
 ## Tests
 
@@ -76,6 +86,73 @@ The ferry logic is plain C++ with no hardware code, so its tests run on your com
 ```bash
 .venv/bin/pio test -e native
 ```
+
+## The board
+
+This section is the short version. [CLAUDE.md](CLAUDE.md#building-and-flashing-the-board) has the
+full step-by-step procedure, troubleshooting, and notes for Linux and Windows.
+
+**Tested:** the firmware in this repo was built with the pinned versions below and run on a Waveshare
+ESP32-S3-Touch-LCD-7 (ESP32-S3 rev 0.2, 16 MB flash, 8 MB PSRAM), flashed from macOS. Linux and
+Windows haven't been tried yet. The no-touch ESP32-S3-LCD-7 has the same display, chip and IO
+expander, so it should behave the same, but it hasn't been tested.
+
+**What the firmware does:** on power-up it shows "Connecting to Wi-Fi…", then "Waiting for time…"
+while it sets its clock over the internet (SNTP), then loads the ferry data. It refreshes every 5
+minutes and a minute before each departure, as on the MagicMirror. It restarts itself once a day at
+4:00 AM Seattle time (`CONFIG_DAILY_REBOOT_HOUR` / `_MINUTE` in `config.local.h`). If Wi-Fi drops, it
+reconnects by itself and keeps showing the last data in the meantime.
+
+### What the build downloads
+
+Nothing here is committed to the repo. PlatformIO downloads it into `.pio-core/` on the first build
+(`.venv/bin/pio pkg install -e esp32s3` does it ahead of time; allow a few minutes and 1–2 GB).
+Versions are pinned in `platformio.ini`:
+
+- **ESP32 platform:** [pioarduino](https://github.com/pioarduino/platform-espressif32) release
+  **61.04.00**, from
+  <https://github.com/pioarduino/platform-espressif32/releases/download/61.04.00/platform-espressif32.zip>.
+  The official `platformio/espressif32` platform still ships Arduino-ESP32 2.x.
+- **Arduino-ESP32 core 4.0.0** (on ESP-IDF 6), from Espressif's
+  [arduino-esp32 4.0.0 release](https://github.com/espressif/arduino-esp32/releases/tag/4.0.0).
+- **GCC 15.2.0** for Xtensa and **esptool 5.6.0** for uploading, both from pioarduino's registry.
+- **ArduinoJson 7** from the PlatformIO registry.
+
+No Waveshare software is used. The display runs on ESP-IDF's own `esp_lcd` driver, with pins and
+timings taken from Waveshare's board definition.
+
+### Hardware setup (once)
+
+1. **Unplug the board.** On the back, find the small slide switch labeled **UART1 / UART2** and set
+   it to **UART1**. In UART2 the computer sees a serial port but the chip never answers ("No serial
+   data received"). Leave the other switches and jumpers as they came.
+2. Use a USB-C cable that **carries data**. Charge-only cables power the board but the computer sees
+   no port.
+3. Plug it into the USB-C port labeled **UART** (a CH343 USB-serial chip), not the one labeled
+   **USB**. This one cable powers the board, flashes it, and carries its log.
+4. Find the port: on macOS `ls /dev/cu.usb*` (`/dev/cu.usbmodem…`), on Linux `ls /dev/ttyACM*`, on
+   Windows a COM port in Device Manager (install WCH's
+   [CH343 driver](https://www.wch-ic.com/downloads/CH343SER_EXE.html) if none appears).
+5. Optional check: `.venv/bin/esptool --port <port> flash-id` should report an ESP32-S3 with 16 MB
+   flash and 8 MB PSRAM.
+
+### Flash, watch and update
+
+```bash
+.venv/bin/pio run -e esp32s3 -t upload --upload-port <port>   # build and flash
+.venv/bin/pio device monitor -e esp32s3 --port <port>         # watch the log (Ctrl+C to quit)
+```
+
+Flashing needs no buttons. If it can't connect, hold **BOOT**, press and release **RESET**, release
+**BOOT**, and try again. If the screen is blank afterwards, press **RESET**. The first flash replaces
+Waveshare's factory demo (which can be restored from Waveshare's wiki).
+
+The log shows each start-up step, each refresh ("refresh took 3 s, 8 rows"), and once a minute the
+free memory and the screen's frame rate. Include it when asking for help.
+
+To update later, after pulling new code or changing `include/config.local.h`: run the tests, connect
+the board as above, and run the upload command again. Settings are compiled in, so any change needs a
+reflash.
 
 ## Desktop simulator
 
@@ -96,7 +173,7 @@ To watch it, open `sim_out/index.html` in a browser. The page reloads `sim_out/l
 Use `--record DIR` with a live run to save every API response. `--replay DIR` plays the responses
 back with a simulated clock, which runs much faster than real time. That lets you reproduce a
 situation whenever you like, including one you've made by editing the recorded JSON (for example,
-a late boat or a cancelled sailing).
+a late boat or a canceled sailing).
 
 ```bash
 .pio/build/sim/program --record sim/recordings/my-run          # live, saving responses
@@ -113,7 +190,7 @@ Included recordings:
 - `sim/recordings/scenario-colors`: the same refresh, edited to show every display state:
   - two late boats (red and yellow estimates)
   - nearly-full, full and half-full sailings (red, purple and yellow space counts)
-  - a cancelled sailing
+  - a canceled sailing
 
   Replay it with `--minutes 20` to also see sailings depart.
 - `sim/recordings/scenario-headings`: 360 boats on the map, one for every heading from 0° to 359°.
@@ -137,8 +214,8 @@ npm run build
 
 The basemap is generated into `src/ui/map/` by `tools/basemap/build.mjs`. The script fetches
 MMM-WaStateFerry at a fixed commit and uses its own renderer and NOAA-derived map data. It then
-converts the result into a 340×480 image in the panel's colour format, with the edges faded to
-black. The generated files are committed. To change the area or the colours, edit
+converts the result into a 340×480 image in the panel's color format, with the edges faded to
+black. The generated files are committed. To change the area or the colors, edit
 `tools/basemap/map.json` and run:
 
 ```bash
@@ -148,16 +225,20 @@ npm run build
 ```
 
 The area uses the longitudes of MMM-WaStateFerry's README example (−122.6143 to −122.29558).
-Its latitudes are extended around the same centre to fill the screen's taller map area (about
+Its latitudes are extended around the same center to fill the screen's taller map area (about
 47.80 to 47.50, from Kingston to Vashon).
 
 ## Notes
 
 - **WSDOT's TLS certificate** chains to *DigiCert TLS RSA4096 Root G5*, which some certificate
   stores (including macOS's curl here) don't have yet. The root is kept in
-  `include/wsdot_root_ca.h`. The simulator uses it, and the board will too.
+  `include/wsdot_root_ca.h`. The simulator and the board both trust only that root.
 - **All times are Seattle time.** The US daylight-time rules are built in, so the device's own time
   zone doesn't matter.
+- **The screen runs at a 13 MHz pixel clock** (about 32 frames a second), not Waveshare's 16 MHz.
+  The frame buffer lives in PSRAM, and during a refresh Wi-Fi, TLS and JSON parsing compete with the
+  display for it. At 16 MHz the screen visibly jittered during refreshes; at 13 MHz it's steady or
+  close to it. Below about 12 MHz the panel shows no picture.
 - **Vessel arrows are drawn as two triangles.** LVGL 8 can loop forever drawing a concave polygon
   at some angles, and the notched arrow is concave.
 

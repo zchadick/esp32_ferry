@@ -74,6 +74,20 @@ void test_minutes_of_day() {
   TEST_ASSERT_FALSE(minutesOfDay("/Date(0)/").has_value());  // needs an offset
 }
 
+void test_next_seattle_time_of_day() {
+  // 4:00 AM PST = 12:00 UTC. Before it: the same day; at or after it: the next day.
+  TEST_ASSERT_EQUAL_INT64(utcMs(2026, 11, 28, 12, 0), nextSeattleTimeOfDay(utcMs(2026, 11, 28, 11, 59), 4, 0));
+  TEST_ASSERT_EQUAL_INT64(utcMs(2026, 11, 29, 12, 0), nextSeattleTimeOfDay(utcMs(2026, 11, 28, 12, 0), 4, 0));
+  TEST_ASSERT_EQUAL_INT64(utcMs(2026, 11, 29, 12, 0), nextSeattleTimeOfDay(utcMs(2026, 11, 28, 19, 15), 4, 0));
+  // Late evening in Seattle is already the next day in UTC: 11:30 PM PST on the 28th
+  TEST_ASSERT_EQUAL_INT64(utcMs(2026, 11, 29, 12, 0), nextSeattleTimeOfDay(utcMs(2026, 11, 29, 7, 30), 4, 0));
+  // Across the daylight-time switches, 4 AM stays 4 AM local
+  TEST_ASSERT_EQUAL_INT64(utcMs(2026, 3, 8, 11, 0), nextSeattleTimeOfDay(utcMs(2026, 3, 7, 13, 0), 4, 0));   // into PDT
+  TEST_ASSERT_EQUAL_INT64(utcMs(2026, 11, 1, 12, 0), nextSeattleTimeOfDay(utcMs(2026, 10, 31, 12, 0), 4, 0));  // into PST
+  TEST_ASSERT_EQUAL_STRING("2026-03-08 04:00", seattleClock(nextSeattleTimeOfDay(utcMs(2026, 3, 7, 13, 0), 4, 0)).c_str());
+  TEST_ASSERT_EQUAL_STRING("2026-11-01 04:00", seattleClock(nextSeattleTimeOfDay(utcMs(2026, 10, 31, 12, 0), 4, 0)).c_str());
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_calendar_round_trip);
@@ -84,5 +98,6 @@ int main() {
   RUN_TEST(test_seattle_ms_from_date_and_minutes);
   RUN_TEST(test_parse_wsdot_date);
   RUN_TEST(test_minutes_of_day);
+  RUN_TEST(test_next_seattle_time_of_day);
   return UNITY_END();
 }

@@ -11,7 +11,7 @@ namespace ui {
 
 namespace {
 
-// Marker colours: MMM-WaStateFerry's defaults
+// Marker colors: MMM-WaStateFerry's defaults
 const lv_color_t OTHER_BOAT = lv_color_hex(0x3d3d3d);       // boats not on this route (deliberately faint)
 const lv_color_t DOCKED_BOAT = lv_color_hex(0x000000);      // dark, so the terminal square under it reads as "boat docked"
 const lv_color_t DOCKED_BOAT_LABEL = lv_color_hex(0x9a9a9a);
@@ -21,7 +21,7 @@ const lv_color_t DEPARTING_TERMINAL = lv_color_hex(0x7fa7c9);
 const lv_color_t ARRIVING_TERMINAL = lv_color_hex(0xd8c8a0);
 const lv_color_t OTHER_TERMINAL = lv_color_hex(0x666666);
 
-constexpr int ARROW_BOX = 22;     // the arrow is drawn inside a box this size, centred on the vessel
+constexpr int ARROW_BOX = 22;     // the arrow is drawn inside a box this size, centerd on the vessel
 constexpr int TERMINAL_SIZE = 11;
 
 const ferry::MapView VIEW = [] {
@@ -57,7 +57,7 @@ lv_color_t terminalColor(ferry::TerminalKind kind) {
 }
 
 // A navigation arrow pointing along the heading (degrees clockwise from north). The heading is kept in
-// the object's user data; the colour is its text colour. The arrow is concave (notched back), and
+// the object's user data; the color is its text color. The arrow is concave (notched back), and
 // LVGL 8's polygon drawing can loop forever on concave shapes at some angles, so it's drawn as two
 // triangles (always convex).
 void drawArrow(lv_event_t* e) {
@@ -95,7 +95,7 @@ lv_obj_t* makeLabel(const std::string& text, lv_color_t color) {
   return label;
 }
 
-// Places `label` centred above or below a marker centred at (x, y) with the given half-height
+// Places `label` centerd above or below a marker centerd at (x, y) with the given half-height
 void placeLabel(lv_obj_t* label, double x, double y, int halfHeight, bool above) {
   lv_obj_update_layout(label);
   int w = lv_obj_get_width(label), h = lv_obj_get_height(label);
@@ -137,7 +137,7 @@ void showMapMarkers(const ferry::MapMarkers& markers) {
   }
 
   // Vessels (on top): an arrow along the heading, or an anchor when docked; abbreviation below.
-  // A docked boat's dark anchor sits on its terminal's square; its label keeps a light colour of its own.
+  // A docked boat's dark anchor sits on its terminal's square; its label keeps a light color of its own.
   for (const ferry::VesselMarker& v : markers.vessels) {
     double x = VIEW.x(v.lon), y = VIEW.y(v.lat);
     if (!VIEW.contains(x, y)) continue;

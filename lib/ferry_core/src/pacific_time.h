@@ -40,6 +40,10 @@ std::string seattleClock(int64_t utc);
 // (may exceed 24 h for after-midnight sailings)
 int64_t seattleMs(const std::string& date, int minutes);
 
+// The next moment, strictly after `utc`, when Seattle's clock reads hour:minute (24-hour).
+// Used for the daily reboot. On the spring-forward day a time in the skipped hour lands an hour late.
+int64_t nextSeattleTimeOfDay(int64_t utc, int hour, int minute);
+
 // "9:40 AM" in Seattle time
 std::string formatSeattleTime(int64_t utc);
 

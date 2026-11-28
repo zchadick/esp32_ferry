@@ -95,7 +95,7 @@ void test_no_extra_refresh_for_cancelled_sailing() {
   Monitor m(at(10, 0), {{at(10, 3), 25}, {at(13, 0), 25}});
   m.api.set("terminalsailingspace", fx::spaceJson({{at(10, 3), 197, true}}));
   m.runUntil(at(10, 4));
-  TEST_ASSERT_EQUAL_INT_MESSAGE(1, m.refreshes(), "no 10:02 refresh for the cancelled 10:03");
+  TEST_ASSERT_EQUAL_INT_MESSAGE(1, m.refreshes(), "no 10:02 refresh for the canceled 10:03");
 }
 
 void test_failed_refresh_keeps_last_good_data() {

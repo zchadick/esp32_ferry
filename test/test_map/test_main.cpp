@@ -106,8 +106,11 @@ void test_parse_reference_data_trims_names_and_skips_positionless_terminals() {
   std::vector<VesselBasic> basics;
   std::vector<TerminalLocation> terminals;
   std::string error;
-  TEST_ASSERT_TRUE(parseVesselBasics(R"([{"VesselID":25,"VesselAbbrev":"PUY"},{"VesselID":37,"VesselAbbrev":"WEN"}])", basics, error));
+  TEST_ASSERT_TRUE(parseVesselBasics(
+      R"([{"VesselID":25,"VesselAbbrev":"PUY","VesselName":"Puyallup"},{"VesselID":37,"VesselAbbrev":"WEN","VesselName":"Wenatchee"}])",
+      basics, error));
   TEST_ASSERT_EQUAL_STRING("WEN", basics[1].abbrev.c_str());
+  TEST_ASSERT_EQUAL_STRING("Wenatchee", basics[1].name.c_str());
   TEST_ASSERT_TRUE(parseTerminalLocations(R"([{"TerminalID":7,"TerminalName":"Seattle ","Latitude":47.6025,"Longitude":-122.3405},
     {"TerminalID":99,"TerminalName":"Nowhere","Latitude":null,"Longitude":null}])", terminals, error));
   TEST_ASSERT_EQUAL_size_t(1, terminals.size());
@@ -127,7 +130,7 @@ struct Monitor {
     api.set("vessellocations", R"([{"VesselID":25,"VesselName":"Puyallup","InService":true,"AtDock":false,
       "Latitude":47.61,"Longitude":-122.43,"Heading":100,"ArrivingTerminalID":7}])");
     api.set("terminalsailingspace", fx::spaceJson({}));
-    api.set("vesselbasics", R"([{"VesselID":25,"VesselAbbrev":"PUY"}])");
+    api.set("vesselbasics", R"([{"VesselID":25,"VesselAbbrev":"PUY","VesselName":"Puyallup"}])");
     api.set("terminallocations", R"([{"TerminalID":7,"TerminalName":"Seattle ","Latitude":47.6025,"Longitude":-122.3405}])");
   }
   void refreshAt(int64_t offset) {
@@ -145,6 +148,9 @@ void test_reference_data_loads_with_first_refresh_then_daily() {
   TEST_ASSERT_EQUAL_INT(static_cast<int>(VesselState::ToArriving), static_cast<int>(map.vessels[0].state));
   TEST_ASSERT_EQUAL_size_t(1, map.terminals.size());
   TEST_ASSERT_EQUAL_STRING("Seattle", map.terminals[0].label.c_str());
+  // The sailing rows get the abbreviation too (looked up by vessel name)
+  TEST_ASSERT_EQUAL_size_t(1, m.service.state().sailings.size());
+  TEST_ASSERT_EQUAL_STRING("PUY", m.service.state().sailings[0].vesselAbbrev.c_str());
 
   m.refreshAt(5 * MIN);
   TEST_ASSERT_EQUAL_INT_MESSAGE(1, m.api.count("vesselbasics"), "not reloaded on every refresh");

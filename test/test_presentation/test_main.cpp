@@ -1,4 +1,4 @@
-// Display rules: delay and space colours, row text and styles, clock and footer formats
+// Display rules: delay and space colors, row text and styles, clock and footer formats
 // (ported from MMM-WaStateFerry tests/display.test.js; the bottom fade was dropped)
 #include <unity.h>
 
@@ -56,9 +56,17 @@ void test_upcoming_on_time_row() {
   TEST_ASSERT_TRUE(v.estimate.italic);
   TEST_ASSERT_EQUAL_STRING("150", v.spaces.text.c_str());
   TEST_ASSERT_TRUE(v.spaces.italic);
-  TEST_ASSERT_EQUAL_STRING("Wenatchee", v.vessel.text.c_str());
+  TEST_ASSERT_EQUAL_STRING_MESSAGE("Wenatchee", v.vessel.text.c_str(), "full name until the abbreviation is known");
   TEST_ASSERT_FALSE(v.departed);
-  TEST_ASSERT_FALSE(v.cancelled);
+  TEST_ASSERT_FALSE(v.canceled);
+}
+
+void test_vessel_abbreviation_when_known() {
+  SailingRow r = upcoming();
+  r.vesselAbbrev = "WEN";
+  TEST_ASSERT_EQUAL_STRING("WEN", presentRow(r).vessel.text.c_str());
+  r.isCancelled = true;
+  TEST_ASSERT_EQUAL_STRING("N/A", presentRow(r).vessel.text.c_str());
 }
 
 void test_late_row_shows_est_coloured_by_delay() {
@@ -66,7 +74,7 @@ void test_late_row_shows_est_coloured_by_delay() {
   TEST_ASSERT_EQUAL_STRING("Est: 1:27 PM", v.estimate.text.c_str());
   TEST_ASSERT_EQUAL_INT(static_cast<int>(Tone::Yellow), static_cast<int>(v.estimate.tone));
   TEST_ASSERT_TRUE(v.estimate.italic);
-  // A 2-minute delay still says "Est:" but isn't coloured
+  // A 2-minute delay still says "Est:" but isn't colored
   RowView slight = presentRow(upcoming(2));
   TEST_ASSERT_EQUAL_STRING("Est: 1:17 PM", slight.estimate.text.c_str());
   TEST_ASSERT_EQUAL_INT(static_cast<int>(Tone::Dimmed), static_cast<int>(slight.estimate.tone));
@@ -84,9 +92,9 @@ void test_space_colours_only_for_upcoming_not_cancelled_rows() {
   TEST_ASSERT_FALSE_MESSAGE(d.spaces.italic, "last count seen, not live");
   TEST_ASSERT_EQUAL_STRING("0", d.spaces.text.c_str());
 
-  SailingRow cancelled = full;
-  cancelled.isCancelled = true;
-  TEST_ASSERT_EQUAL_INT(static_cast<int>(Tone::Dimmed), static_cast<int>(presentRow(cancelled).spaces.tone));
+  SailingRow canceled = full;
+  canceled.isCancelled = true;
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Tone::Dimmed), static_cast<int>(presentRow(canceled).spaces.tone));
 }
 
 void test_departed_row() {
@@ -104,7 +112,7 @@ void test_cancelled_row() {
   r.isCancelled = true;
   r.driveUpSpaceCount.reset();
   RowView v = presentRow(r);
-  TEST_ASSERT_TRUE(v.cancelled);
+  TEST_ASSERT_TRUE(v.canceled);
   TEST_ASSERT_EQUAL_STRING("1:15 PM", v.scheduled.text.c_str());
   TEST_ASSERT_EQUAL_STRING("N/A", v.estimate.text.c_str());
   TEST_ASSERT_EQUAL_STRING("N/A", v.spaces.text.c_str());
@@ -129,16 +137,28 @@ void test_clock_and_footer_formats() {
   TEST_ASSERT_EQUAL_STRING("05-Jan-2027 @ 12:00 am", formatLastUpdated(utcMs(2027, 1, 5, 8, 0)).c_str());
 }
 
+void test_rows_7_and_8_fade() {
+  // By screen position: rows 1-6 full brightness, row 7 at 60%, row 8 at 35%
+  for (size_t i = 0; i < 6; i++) TEST_ASSERT_EQUAL_INT(100, rowFadePercent(i));
+  TEST_ASSERT_EQUAL_INT(60, rowFadePercent(6));
+  TEST_ASSERT_EQUAL_INT(35, rowFadePercent(7));
+  // So a short list's last rows aren't faded: with 5 rows, rows 4 and 5 are full brightness
+  TEST_ASSERT_EQUAL_INT(100, rowFadePercent(3));
+  TEST_ASSERT_EQUAL_INT(100, rowFadePercent(4));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_delay_tones);
   RUN_TEST(test_space_tones);
   RUN_TEST(test_upcoming_on_time_row);
+  RUN_TEST(test_vessel_abbreviation_when_known);
   RUN_TEST(test_late_row_shows_est_coloured_by_delay);
   RUN_TEST(test_space_colours_only_for_upcoming_not_cancelled_rows);
   RUN_TEST(test_departed_row);
   RUN_TEST(test_cancelled_row);
   RUN_TEST(test_missing_space_count_is_na);
   RUN_TEST(test_clock_and_footer_formats);
+  RUN_TEST(test_rows_7_and_8_fade);
   return UNITY_END();
 }

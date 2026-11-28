@@ -10,6 +10,14 @@
 
 #include "ferry_service.h"
 
+// Settings added after a config.local.h may have been made: defaults, so older files still build
+#ifndef CONFIG_DAILY_REBOOT_HOUR
+#define CONFIG_DAILY_REBOOT_HOUR 4
+#endif
+#ifndef CONFIG_DAILY_REBOOT_MINUTE
+#define CONFIG_DAILY_REBOOT_MINUTE 0
+#endif
+
 inline ferry::Settings appSettings() {
   ferry::Settings s;
   s.apiKey = CONFIG_WSDOT_API_KEY;
