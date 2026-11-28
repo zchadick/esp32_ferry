@@ -1,7 +1,7 @@
 # esp32_ferry
 
 A standalone Washington State Ferries monitor for the Waveshare ESP32-S3 7-inch display
-(ESP32-S3-LCD-7, 800×480). It shows the live state of one route: upcoming and recently departed
+(ESP32-S3-LCD-7 or ESP32-S3-Touch-LCD-7, 800×480; touch isn't used). It shows the live state of one route: upcoming and recently departed
 sailings, estimated departure times worked out from live vessel positions, drive-up spaces,
 cancellations, and a map with the live positions of the boats.
 
@@ -15,7 +15,8 @@ features.
 > and documentation here.
 
 **Status:** work in progress. The ferry logic, unit tests, desktop simulator, sailing list and map
-work. The board firmware is still to come.
+work. The board firmware is being brought up: it builds and flashes, and the display works (it
+currently shows a colour test pattern). Wi-Fi and the ferry screen on the board are next.
 
 ## The screen
 
@@ -59,15 +60,19 @@ failed load keeps the previous data and is retried an hour later.
 
    ```bash
    python3 -m venv .venv
-   .venv/bin/pip install platformio
+   .venv/bin/pip install platformio==6.2.0
+   .venv/bin/pip install --only-binary=cryptography esptool==5.7.0
    ```
 
    PlatformIO's toolchains and libraries download into `.pio-core/` in the project (see
-   `platformio.ini`), not `~/.platformio`.
+   `platformio.ini`), not `~/.platformio`. esptool is only needed for checking the board connection
+   by hand. `--only-binary=cryptography` stops pip trying to build `cryptography` from source, which
+   needs Rust and OpenSSL. On Windows, use `.venv\Scripts\` in place of `.venv/bin/`.
 
 2. Copy `include/config.example.h` to `include/config.local.h` and fill in your Wi-Fi details,
    [WSDOT Traveler Information API](https://wsdot.wa.gov/traffic/api/) access code, and route.
-   Git ignores `config.local.h`.
+   Git ignores `config.local.h`. The Wi-Fi network must be 2.4 GHz. Never commit this file, and
+   don't share built firmware (`.bin`) files either: they contain these values.
 
 ## Tests
 
@@ -76,6 +81,60 @@ The ferry logic is plain C++ with no hardware code, so its tests run on your com
 ```bash
 .venv/bin/pio test -e native
 ```
+
+## The board
+
+This section is the short version. [CLAUDE.md](CLAUDE.md#building-and-flashing-the-board) has the
+full step-by-step procedure, troubleshooting, and notes for Linux and Windows. It was checked on
+macOS; Linux and Windows haven't been tried yet.
+
+### What the build downloads
+
+Nothing here is committed to the repo. PlatformIO downloads it into `.pio-core/` on the first build
+(`.venv/bin/pio pkg install -e esp32s3` does it ahead of time; allow a few minutes and 1–2 GB).
+Versions are pinned in `platformio.ini`:
+
+- **ESP32 platform:** [pioarduino](https://github.com/pioarduino/platform-espressif32) release
+  **61.04.00**, from
+  <https://github.com/pioarduino/platform-espressif32/releases/download/61.04.00/platform-espressif32.zip>.
+  The official `platformio/espressif32` platform still ships Arduino-ESP32 2.x.
+- **Arduino-ESP32 core 4.0.0** (on ESP-IDF 6), from Espressif's
+  [arduino-esp32 4.0.0 release](https://github.com/espressif/arduino-esp32/releases/tag/4.0.0).
+- **GCC 15.2.0** for Xtensa and **esptool 5.6.0** for uploading, both from pioarduino's registry.
+- **ArduinoJson 7** from the PlatformIO registry.
+
+No Waveshare software is used. The display runs on ESP-IDF's own `esp_lcd` driver, with pins and
+timings taken from Waveshare's board definition.
+
+### Hardware setup (once)
+
+1. **Unplug the board.** On the back, find the small slide switch labelled **UART1 / UART2** and set
+   it to **UART1**. In UART2 the computer sees a serial port but the chip never answers ("No serial
+   data received"). Leave the other switches and jumpers as they came.
+2. Use a USB-C cable that **carries data**. Charge-only cables power the board but the computer sees
+   no port.
+3. Plug it into the USB-C port labelled **UART** (a CH343 USB-serial chip), not the one labelled
+   **USB**. This one cable powers the board, flashes it, and carries its log.
+4. Find the port: on macOS `ls /dev/cu.usb*` (`/dev/cu.usbmodem…`), on Linux `ls /dev/ttyACM*`, on
+   Windows a COM port in Device Manager (install WCH's
+   [CH343 driver](https://www.wch-ic.com/downloads/CH343SER_EXE.html) if none appears).
+5. Optional check: `.venv/bin/esptool --port <port> flash-id` should report an ESP32-S3 with 16 MB
+   flash and 8 MB PSRAM.
+
+### Flash, watch and update
+
+```bash
+.venv/bin/pio run -e esp32s3 -t upload --upload-port <port>   # build and flash
+.venv/bin/pio device monitor -e esp32s3 --port <port>         # watch the log (Ctrl+C to quit)
+```
+
+Flashing needs no buttons. If it can't connect, hold **BOOT**, press and release **RESET**, release
+**BOOT**, and try again. If the screen is blank afterwards, press **RESET**. The first flash replaces
+Waveshare's factory demo (which can be restored from Waveshare's wiki).
+
+To update later, after pulling new code or changing `include/config.local.h`: run the tests, connect
+the board as above, and run the upload command again. Settings are compiled in, so any change needs a
+reflash.
 
 ## Desktop simulator
 
