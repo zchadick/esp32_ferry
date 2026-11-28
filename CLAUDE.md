@@ -464,3 +464,20 @@ ask the user what they see: the jitter doesn't show up in any log.
 - **Display jitter during refreshes still happens at 13 MHz**, though not on every refresh (seen
   2026-11-28 while testing double tap to refresh). See [Display jitter](#display-jitter-investigated-on-the-hardware)
   for what was tried and the untried options (14 MHz, rebuilding the Arduino libraries).
+- **Random MAC address, if a network stops letting the board rejoin** (not implemented). One of the
+  networks the board is used on may drop or block devices that have been connected too long, and it
+  recognizes them by MAC address. If the board has trouble connecting to a network it has joined
+  before, the fix might be a random, locally administered MAC address, set with
+  `esp_wifi_set_mac(WIFI_IF_STA, …)` after `WiFi.mode(WIFI_STA)` and before the first
+  `wifiKeepConnected()`. There are two ways to do it:
+  - **A new address on every restart.** The board looks like a new device each day after the 4:00 AM
+    reboot. The router gets a new device entry and IP lease each time, and anything tied to the MAC
+    address (a reserved IP, an allow-list) stops working. `CONFIG_HOSTNAME` is sent with every
+    connection and still identifies the board, so leave it out of `config.local.h` if the point is to
+    look like a new device.
+  - **A fixed random address for each network**, as phones do. This hides the hardware address but
+    doesn't help with a network that drops long-connected devices, because each network keeps seeing
+    the same address.
+
+  Before making this change, ask the user whether to keep `CONFIG_HOSTNAME`, and update the privacy
+  notes in README.md.
