@@ -6,7 +6,7 @@ Guidance for Claude Code when working in this repository.
 
 A standalone Washington State Ferries monitor for the Waveshare ESP32-S3-LCD-7. The ferry logic is
 ported from the MagicMirror² module [MMM-WaStateFerry](https://github.com/zchadick/MMM-WaStateFerry),
-and its behaviour should match that module unless a difference is listed below.
+and its behavior should match that module unless a difference is listed below.
 
 **Hardware:** ESP32-S3 (16 MB flash, 8 MB OPI PSRAM). 800×480 RGB parallel panel (ST7262). The
 development board is the ESP32-S3-Touch-LCD-7: the same panel, module and CH422G, plus a GT911 touch
@@ -30,6 +30,7 @@ and SD chip select (EXIO4).
 | `tools/fonts/` | `build.mjs` turns Roboto, Roboto Condensed and Font Awesome glyphs into LVGL fonts (`npm install && npm run build`). |
 | `tools/basemap/` | `build.mjs` pre-renders the map with MMM-WaStateFerry's renderer (pinned commit, fetched into `.cache/`) into `src/ui/map/basemap.{c,h}`. The area and style are in `map.json`. |
 | `src/sim/` | Desktop simulator: headless LVGL display → PNG, curl HTTP, `main`. |
+| `src/board/` | Board firmware: `display` (CH422G, RGB panel, LVGL driver), `network` (Wi-Fi, SNTP, HTTPS), `main` (UI loop and network task). |
 | `include/` | `config.example.h` (committed), `config.local.h` (git-ignored), `lv_conf.h`, `app_settings.h`, `wsdot_root_ca.h`. |
 | `test/` | Unity tests (`test_*/test_main.cpp`) and shared `fixtures.h`. |
 | `sim/recordings/` | Recorded WSDOT API responses for replay. |
@@ -37,15 +38,16 @@ and SD chip select (EXIO4).
 ### ferry_core modules
 
 - `pacific_time`: Seattle time from UTC ms, with US daylight-time rules built in (independent of
-  the device's time zone).
+  the device's time zone). `nextSeattleTimeOfDay` gives the daily reboot time.
 - `wsdot_date`: parses `/Date(ms-0700)/` strings and timetable times of day.
 - `feeds`: parses the WSF JSON responses (ArduinoJson with filters to keep memory low).
 - `delays`: per-vessel delay tracker, cleared on a new service day and after the last sailing.
-- `timetable`: the season's timetable. A sailing missing from today's schedule counts as cancelled.
+- `timetable`: the season's timetable. A sailing missing from today's schedule counts as canceled.
 - `sailings`: `buildSailings`, which turns the feeds into screen rows.
-- `presentation`: `presentRow` (text, tone, italic, departed or cancelled for each column), with
-  `delayTone` and `spaceTone`. All the display rules live here, so they're unit-tested. `src/ui`
-  only maps tones to colours and lays things out.
+- `presentation`: `presentRow` (text, tone, italic, departed or canceled for each column), with
+  `delayTone`, `spaceTone` and `rowFadePercent` (the stepped fade of rows 7 and 8). All the
+  display rules live here, so they're unit-tested. `src/ui`
+  only maps tones to colors and lays things out.
 - `map_markers`: `buildMapMarkers` (vessel state, label, heading; terminal kind), `ReferenceData`, and
   `MapView`, the basemap's projection. The projection constants come from the generated
   `src/ui/map/basemap.h`.
@@ -176,7 +178,7 @@ bringing this board up, so follow it exactly.
 - A free USB port on the computer (with an adapter if needed). The board takes all its power from
   this cable; no other power supply is needed.
 
-**The two USB-C ports.** The board has two USB-C ports, labelled on the board:
+**The two USB-C ports.** The board has two USB-C ports, labeled on the board:
 - **UART**: goes through a WCH CH343 USB-serial chip to the ESP32-S3's serial pins. **Use this one**
   for flashing, for the log, and for power.
 - **USB**: the ESP32-S3's own (native) USB. **Don't use it.** On this board it shares its pins with
@@ -184,7 +186,7 @@ bringing this board up, so follow it exactly.
   during bring-up, not even in download mode.
 
 **The UART1/UART2 switch.** The board has several small switches and jumpers on the back. Only one
-matters here: the slide switch labelled **UART1 / UART2** (item 15, "UART selection", on the board
+matters here: the slide switch labeled **UART1 / UART2** (item 15, "UART selection", on the board
 diagram on Waveshare's wiki page). It chooses whether the chip's serial line goes to the UART USB-C
 port or to the separate UART terminal header.
 - It must be in **UART1** for the UART USB-C port to work.
@@ -198,7 +200,7 @@ port or to the separate UART terminal header.
 1. Make sure the board is **unplugged** (no power) before touching the switch.
 2. Find the **UART1 / UART2** switch and slide it to **UART1**. Use a fingernail or a toothpick; it's
    small.
-3. Plug the data-capable USB-C cable into the port labelled **UART**, then into the computer.
+3. Plug the data-capable USB-C cable into the port labeled **UART**, then into the computer.
 4. The screen should light up. A new board shows Waveshare's factory demo; a flashed board shows this
    project's firmware. Either way, that confirms power.
 5. Check that the computer sees a serial port (next section). If no new port appears, the cable is
@@ -269,12 +271,18 @@ build downloads everything again.
 
 ## Conventions
 
+- **Keep the Mac awake during hardware testing (macOS only).** When testing on the board (flashing,
+  watching the serial log, or a test build the user watches on the screen), start `caffeinate -dis`
+  in the background first. It keeps the system and the display from sleeping. Stop it as soon as that
+  testing is finished, and say that it was started and stopped. This instruction is the permission to
+  run it for hardware testing; it isn't needed on Linux or Windows.
+- **Spelling:** use American English in docs, comments and UI text ("color", "canceled", "center").
 - **Times** are UTC milliseconds (`int64_t`) everywhere. Convert to Seattle time only for display,
   with `formatSeattleTime` and the other `pacific_time` helpers.
-- **Tests** are written alongside each behaviour change. When porting from MMM-WaStateFerry, port
+- **Tests** are written alongside each behavior change. When porting from MMM-WaStateFerry, port
   its JS test cases case by case.
 - **No exceptions** in `ferry_core`. Parsers and loaders return `bool` with an error string.
-- **Screen layout** constants (columns, rows, colours) live at the top of `src/ui/ui.cpp`. After a
+- **Screen layout** constants (columns, rows, colors) live at the top of `src/ui/ui.cpp`. After a
   layout change, check it by replaying `sim/recordings/scenario-colors`, which covers every display
   state.
 - **Marker drawing:** after any change, also replay `sim/recordings/scenario-headings` (one boat per
@@ -291,13 +299,24 @@ build downloads everything again.
 - Requests run one after another, not in parallel.
 - There are no buttons, so there's no manual refresh or cooldown. There's no DB logging or
   multi-page handling.
-- In place of the STATUS and REFRESH LEDs, the screen shows status: the title's ferry icon pulses
-  while loading (`ui::setLoading`), and the footer reports a failed update. On the board, the
-  refresh must run outside the LVGL loop (for example, in its own FreeRTOS task) for the pulse to
-  animate.
-- The current Seattle time and date are shown at the top right (`ui::tick`).
-- The bottom fade (`fade`, `fadePoint`) and `animationSpeed` were dropped.
-- The map has a single precomputed area with no map settings at runtime. Marker colours and sizes are
+- In place of the STATUS and REFRESH LEDs, the screen shows status: the title's ferry icon turns
+  yellow while loading (`ui::setLoading`; the board keeps it yellow for at least 2 s), and the footer
+  reports a failed update. MMM-WaStateFerry pulses the icon, but on the board a continuous animation
+  during a refresh made the whole screen jitter. Before the first data, `ui::showStatus` shows
+  "Connecting to Wi-Fi…" and "Waiting for time…".
+- The current Seattle time and date are shown at the top right (`ui::tick`); the colon blinks once a
+  second.
+- The sailing rows show the vessel's three-letter abbreviation (from vesselbasics, looked up by name;
+  the full name until it loads), so the time columns fit 4-digit times.
+- The bottom fade is stepped and goes by screen position: row 7 at 60% and row 8 at 35%
+  (`rowFadePercent`); a list of 6 rows or fewer doesn't fade. `fade`, `fadePoint` and
+  `animationSpeed` aren't settings.
+- Departed rows are at 60% brightness, lighter than MMM-WaStateFerry's dimmed text, for the LCD.
+- `CONFIG_MAX_SAILINGS` defaults to 7 (MMM-WaStateFerry: 5), which with one departed sailing fills
+  the screen's 8 rows. A ninth row (two departures in the last 30 minutes) is cut off.
+- The board restarts once a day at `CONFIG_DAILY_REBOOT_HOUR:MINUTE` Seattle time (default 4:00 AM),
+  using `nextSeattleTimeOfDay`. It's checked between refreshes, never during one.
+- The map has a single precomputed area with no map settings at runtime. Marker colors and sizes are
   MMM-WaStateFerry's defaults, set in `src/ui/map_layer.cpp`. Map reference data is retried an hour
   after a failed load; MMM-WaStateFerry waits a day.
 
@@ -322,12 +341,86 @@ build downloads everything again.
   ESP-IDF's `esp_lcd` RGB panel directly. In ESP-IDF 6 the panel config uses
   `in_color_format`/`out_color_format`, not `bits_per_pixel`. If the screen is blank after flashing,
   press RESET.
+- **Screen jitter:** see [Display jitter](#display-jitter-investigated-on-the-hardware) below. In
+  short: the panel runs at 13 MHz, not 16 MHz, and nothing on screen may animate continuously.
+- **Internal RAM budget:** the bounce buffers (2 × 32 KB) and LVGL's draw buffer (32 KB) are in
+  internal RAM, and TLS needs about 60 KB of headroom on top. With a 40-line draw buffer, free heap fell
+  to 17 KB and HTTPS failed. The log prints free heap once a minute; keep its minimum above ~40 KB.
+- **Rebuilding the Arduino libraries** with custom ESP-IDF settings (pioarduino's `custom_sdkconfig`,
+  e.g. 64-byte cache lines or 120 MHz PSRAM) failed here: the lib builder mangles paths when the
+  PlatformIO core dir is inside the project (`core_dir = .pio-core`). It would need a core dir
+  outside the project.
+
+## Display jitter (investigated on the hardware)
+
+Investigated on 2026-11-28 on the ESP32-S3-Touch-LCD-7, with the user watching the screen. Read this
+before changing the display setup, the pixel clock, the buffers, or adding any animation.
+
+**Symptom.** At Waveshare's settings (16 MHz pixel clock), the whole screen jittered or flickered for
+a moment during each data refresh, often a single frame. It never happened between refreshes, and the
+blinking clock colon (one small redraw a second) never caused it.
+
+**Cause.** Memory bandwidth, not power. The 800×480 frame buffer (750 KB) lives in PSRAM. The RGB
+driver copies it, through two bounce buffers in internal RAM, to the panel about 39 times a second at
+16 MHz. During a refresh, PSRAM is also busy with Wi-Fi and lwIP buffers (the prebuilt Arduino
+libraries set `CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP`), TLS, the response bodies and JSON parsing. When
+a bounce buffer can't be refilled in time, the frame glitches. The libraries also set
+`CONFIG_LCD_RGB_RESTART_IN_VSYNC`, so the driver recovers at the next frame: the glitch is brief and
+never sticks.
+
+**What was tried, in order, and what happened:**
+
+| Change | Result |
+|---|---|
+| The title icon pulsing smoothly while loading (LVGL animation, ~30 redraws/s), as in MMM-WaStateFerry | Jitter during every refresh |
+| Bounce buffers 10 → 20 lines, and the pulse stepped at 5 redraws/s | Still jittered |
+| LVGL draw buffer 40 → 20 lines (needed after the bounce-buffer change, see below) | No visual change; fixed the memory problem |
+| Pulse replaced by a static color change (icon yellow while loading, 2 redraws per refresh) | Still jittered, so the icon wasn't the cause |
+| Test build cycling through settings each minute (16 MHz with Wi-Fi normal / power-save off / low TX power; 13 MHz; 11 MHz) | 16 MHz: jitter in all three Wi-Fi modes (rules out power dips from Wi-Fi bursts). 13 MHz: minor or none during refreshes, none otherwise. 11 MHz: no picture at all (the panel doesn't lock) |
+
+**What the firmware uses now** (in `src/board/display.cpp` and `src/ui/ui.cpp`):
+- Pixel clock **13 MHz** (31.5 frames/s, as logged). Don't go below about 12 MHz. 14 MHz wasn't tried
+  and might be a middle ground.
+- Bounce buffers of **20 lines** (2 × 32 KB, internal RAM).
+- LVGL draw buffer of **20 lines** (32 KB, internal RAM), a single buffer; the flush copies into the
+  PSRAM frame buffer with `esp_lcd_panel_draw_bitmap`.
+- **No continuous animations.** The loading indicator is a color change. Small, infrequent redraws
+  (the colon once a second) are fine.
+
+**Internal RAM budget.** The first try at 20-line bounce buffers kept the 40-line draw buffer. Free
+internal heap fell from 111 KB to 31 KB, with a minimum of 17 KB, and HTTPS then failed (mbedTLS
+error -141 in `start_ssl_client`). With both buffers at 20 lines, free heap is about 108 KB, with a
+minimum of about 60 KB during a TLS handshake. The board logs free heap, its minimum, and the frame
+rate once a minute; keep the minimum above about 40 KB.
+
+**Not tried yet: rebuilding the Arduino libraries with RGB-panel settings.** Espressif's RGB panel
+example uses `CONFIG_SPIRAM_SPEED_120M` (with `CONFIG_IDF_EXPERIMENTAL_FEATURES`),
+`CONFIG_SPIRAM_FETCH_INSTRUCTIONS`, `CONFIG_SPIRAM_RODATA`, `CONFIG_ESP32S3_DATA_CACHE_LINE_64B`
+(64 KB data cache), and `CONFIG_LCD_RGB_ISR_IRAM_SAFE`. Turning off
+`CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP` would also take Wi-Fi out of PSRAM, at a cost in internal RAM.
+These can't be set in the prebuilt libraries. pioarduino can rebuild them with a `custom_sdkconfig`
+list in `platformio.ini`, but here the build failed: with `core_dir = .pio-core` inside the project,
+the lib builder looks for ESP-IDF sources at a mangled relative path
+(`.dummy/.pio-core/packages/framework-espidf/...: not found`), even with `PLATFORMIO_CORE_DIR` set to
+an absolute path. It would need the PlatformIO core dir outside the project (for example
+`~/.platformio`), which the user must approve. It also downloads ESP-IDF (about 1 GB more) and makes
+the first build take several minutes. With a file-based partition table required in that mode, copy
+the Arduino core's `tools/partitions/app3M_fat9M_16MB.csv` into the project. Worth trying only if the
+13 MHz setup isn't good enough.
+
+**Testing it again.** Build with
+`PLATFORMIO_BUILD_FLAGS="-D BOARD_REFRESH_OVERRIDE_MS=30000"` so a refresh happens every 30 seconds,
+and have the user watch the screen. The pixel clock can be changed at runtime with
+`esp_lcd_rgb_panel_set_pclk(panel, hz)`, which takes effect at the next frame; the test cycle used
+that with an on-screen label naming each setting. (That test code isn't kept in `src/board/`.) Always
+ask the user what they see: the jitter doesn't show up in any log.
 
 ## Roadmap
 
 1. Core logic and unit tests (done)
 2. Desktop simulator (done)
-3. Sailing-list screen: clock and date, delay and space colours, dimmed departed rows, struck-through
+3. Sailing-list screen: clock and date, delay and space colors, dimmed departed rows, struck-through
    cancellations, icons (done)
 4. Basemap (pre-rendered with MMM-WaStateFerry's renderer, stored in flash) and live markers (done)
-5. Board target: display, Wi-Fi, SNTP and HTTPS, then flash to the device
+5. Board target: display, Wi-Fi, SNTP and HTTPS, then flash to the device (working on the hardware;
+   still to check: heap and PSRAM over a full day, including the overnight service-day change)
