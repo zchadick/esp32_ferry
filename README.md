@@ -1,13 +1,13 @@
 # esp32_ferry
 
 A standalone Washington State Ferries monitor for the Waveshare ESP32-S3 7-inch display
-(ESP32-S3-LCD-7 or ESP32-S3-Touch-LCD-7, 800×480; touch isn't used). It shows the live state of one route: upcoming and recently departed
+(**ESP32-S3-Touch-LCD-7**, 800×480; the touchscreen version is required). It shows the live state of one route: upcoming and recently departed
 sailings, estimated departure times worked out from live vessel positions, drive-up spaces,
 cancellations, and a map with the live positions of the boats.
 
 The ferry logic is ported from the MagicMirror² module
-[MMM-WaStateFerry](https://github.com/zchadick/MMM-WaStateFerry), without its GPIO and database
-features.
+[MMM-WaStateFerry](https://github.com/zchadick/MMM-WaStateFerry), without its GPIO LEDs and
+database logging. Its refresh buttons are replaced by a double tap on the touchscreen.
 
 > **About this project:** because it's a port of an existing module, it is mostly a product of
 > [Claude](https://claude.com/claude-code), Anthropic's AI assistant. Working from
@@ -43,6 +43,9 @@ rows fit: by default 7 upcoming sailings plus the most recent departure. Each sa
   doesn't fade.
 - The ferry icon in the title turns **yellow** while new data loads (for at least 2 seconds). If an
   update fails, the last good data stays on screen and the footer says "(latest update failed)".
+- **Double tap** anywhere on the screen to refresh right away. Double taps within 30 seconds of the
+  last double-tap refresh are ignored (`CONFIG_TOUCH_REFRESH_COOLDOWN_MS`), and so is one during a
+  refresh. Regular refreshes don't count toward the 30 seconds.
 
 ### Map
 
@@ -94,12 +97,16 @@ full step-by-step procedure, troubleshooting, and notes for Linux and Windows.
 
 **Tested:** the firmware in this repo was built with the pinned versions below and run on a Waveshare
 ESP32-S3-Touch-LCD-7 (ESP32-S3 rev 0.2, 16 MB flash, 8 MB PSRAM), flashed from macOS. Linux and
-Windows haven't been tried yet. The no-touch ESP32-S3-LCD-7 has the same display, chip and IO
-expander, so it should behave the same, but it hasn't been tested.
+Windows haven't been tried yet.
+
+**The touchscreen version is required.** Double tap is the only way to refresh by hand, so the
+no-touch ESP32-S3-LCD-7 isn't supported. (The firmware would still start on it, but without manual
+refresh.)
 
 **What the firmware does:** on power-up it shows "Connecting to Wi-Fi…", then "Waiting for time…"
 while it sets its clock over the internet (SNTP), then loads the ferry data. It refreshes every 5
-minutes and a minute before each departure, as on the MagicMirror. It restarts itself once a day at
+minutes and a minute before each departure, as on the MagicMirror, and right away on a double tap
+(at most once every 30 seconds). It restarts itself once a day at
 4:00 AM Seattle time (`CONFIG_DAILY_REBOOT_HOUR` / `_MINUTE` in `config.local.h`). If Wi-Fi drops, it
 reconnects by itself and keeps showing the last data in the meantime.
 
@@ -230,6 +237,12 @@ Its latitudes are extended around the same center to fill the screen's taller ma
 
 ## Notes
 
+- **Privacy:** the board runs no analytics, telemetry or cloud services. All it sends over the
+  network is what Wi-Fi needs (joining, DHCP, DNS through your router), a time sync (SNTP:
+  `pool.ntp.org`, `time.google.com`, `time.nist.gov`), and its HTTPS requests to WSDOT's API.
+  Bluetooth stays off. The log goes only to the USB cable. To give the board a recognizable name
+  in your router's device list, set `CONFIG_HOSTNAME` in `config.local.h`.
+
 - **WSDOT's TLS certificate** chains to *DigiCert TLS RSA4096 Root G5*, which some certificate
   stores (including macOS's curl here) don't have yet. The root is kept in
   `include/wsdot_root_ca.h`. The simulator and the board both trust only that root.
@@ -237,8 +250,9 @@ Its latitudes are extended around the same center to fill the screen's taller ma
   zone doesn't matter.
 - **The screen runs at a 13 MHz pixel clock** (about 32 frames a second), not Waveshare's 16 MHz.
   The frame buffer lives in PSRAM, and during a refresh Wi-Fi, TLS and JSON parsing compete with the
-  display for it. At 16 MHz the screen visibly jittered during refreshes; at 13 MHz it's steady or
-  close to it. Below about 12 MHz the panel shows no picture.
+  display for it. At 16 MHz the screen visibly jittered during refreshes; at 13 MHz it's better,
+  but a brief jitter still happens during some refreshes (a known issue). Below about 12 MHz the
+  panel shows no picture.
 - **Vessel arrows are drawn as two triangles.** LVGL 8 can loop forever drawing a concave polygon
   at some angles, and the notched arrow is concave.
 

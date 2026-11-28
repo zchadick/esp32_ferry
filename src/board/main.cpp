@@ -5,6 +5,7 @@
 //  - the network task connects to Wi-Fi, sets the clock, and runs the ferry refreshes.
 // They share a small mailbox under a mutex: a status line, the latest FerryState, and whether a
 // refresh is running (so the title icon turns yellow while loading).
+// A double tap on the touchscreen asks the network task for a refresh right away (see manual_refresh.h).
 //
 // Serial (115200 baud, UART USB-C port) logs start-up, each refresh, and free memory every minute.
 // The board restarts once a day at CONFIG_DAILY_REBOOT_HOUR:MINUTE, Seattle time.
@@ -20,8 +21,10 @@
 #include "app_settings.h"
 #include "display.h"
 #include "ferry_service.h"
+#include "manual_refresh.h"
 #include "network.h"
 #include "pacific_time.h"
+#include "touch.h"
 #include "ui.h"
 
 namespace {
@@ -37,6 +40,8 @@ struct Mailbox {
 
 Mailbox g_mail;
 std::atomic<bool> g_loading{false};
+std::atomic<bool> g_manualRefresh{false};  // set by a double tap, cleared when the refresh starts
+TaskHandle_t g_networkTask = nullptr;
 
 void postStatus(const std::string& text) {
     xSemaphoreTake(g_mail.lock, portMAX_DELAY);
@@ -94,7 +99,9 @@ void networkTask(void*) {
             logLine(connected ? ferry::LogLevel::Info : ferry::LogLevel::Warn, connected ? "Wi-Fi reconnected" : "Wi-Fi lost");
             wasConnected = connected;
         }
-        if (board::nowMs() >= service.nextRefreshAt()) {
+        const bool manual = g_manualRefresh.exchange(false);
+        if (manual || board::nowMs() >= service.nextRefreshAt()) {
+            if (manual) logLine(ferry::LogLevel::Info, "refresh: double tap");
             g_loading = true;
             const uint32_t started = millis();
             service.refresh();
@@ -105,7 +112,29 @@ void networkTask(void*) {
                         " rows" + (s.lastRefreshFailed ? ", failed: " + s.error : ""));
             postState(s);
         }
-        vTaskDelay(pdMS_TO_TICKS(1000));
+        // Wait a second, or less if a double tap asks for a refresh
+        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1000));
+    }
+}
+
+// Poll the touchscreen; a double tap asks for a refresh unless one is running (it joins that one) or
+// the last double-tap refresh was under CONFIG_TOUCH_REFRESH_COOLDOWN_MS ago
+void checkTouch(uint32_t now) {
+    static ferry::DoubleTapDetector doubleTap;
+    static ferry::ManualRefreshGate gate(CONFIG_TOUCH_REFRESH_COOLDOWN_MS);
+    static uint32_t lastPoll = 0;
+    if (now - lastPoll < 20) return;
+    lastPoll = now;
+    int x = 0, y = 0;
+    const bool touched = board::touchRead(x, y);
+    if (!doubleTap.update(touched, x, y, now)) return;
+    if (!board::timeValid() || g_loading || g_manualRefresh) {
+        logLine(ferry::LogLevel::Debug, "double tap ignored (not ready or already refreshing)");
+    } else if (!gate.tryStart(now)) {
+        logLine(ferry::LogLevel::Debug, "double tap ignored (cooldown)");
+    } else {
+        g_manualRefresh = true;
+        if (g_networkTask != nullptr) xTaskNotifyGive(g_networkTask);
     }
 }
 
@@ -128,9 +157,10 @@ void setup() {
     lv_timer_handler();  // draw the first screen before the backlight comes on
     board::backlightOn();
     Serial.println("Display ready");
+    board::touchInit();
 
     // Core 0 also runs Wi-Fi; the Arduino loop (LVGL) runs on core 1
-    xTaskCreatePinnedToCore(networkTask, "network", 16384, nullptr, 1, nullptr, 0);
+    xTaskCreatePinnedToCore(networkTask, "network", 16384, nullptr, 1, &g_networkTask, 0);
 }
 
 void loop() {
@@ -166,6 +196,7 @@ void loop() {
     xSemaphoreGive(g_mail.lock);
 
     if (board::timeValid()) ui::tick(board::nowMs());
+    checkTouch(now);
 
 
     if (now - lastMemoryLog >= 60000) {

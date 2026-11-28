@@ -17,6 +17,9 @@
 #ifndef CONFIG_DAILY_REBOOT_MINUTE
 #define CONFIG_DAILY_REBOOT_MINUTE 0
 #endif
+#ifndef CONFIG_TOUCH_REFRESH_COOLDOWN_MS
+#define CONFIG_TOUCH_REFRESH_COOLDOWN_MS (30 * 1000)
+#endif
 
 inline ferry::Settings appSettings() {
   ferry::Settings s;

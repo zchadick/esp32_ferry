@@ -15,7 +15,7 @@ constexpr int kWidth = 800;
 constexpr int kHeight = 480;
 constexpr int kDrawBufferLines = 20;  // LVGL renders this many lines at a time, then copies them out (32 KB)
 
-// I2C bus shared by the CH422G IO expander and the (unused) touch controller.
+// I2C bus shared by the CH422G IO expander and the GT911 touch controller (touch.cpp).
 constexpr int kI2cSda = 8;
 constexpr int kI2cScl = 9;
 
