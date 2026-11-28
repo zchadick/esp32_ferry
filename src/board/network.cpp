@@ -42,6 +42,9 @@ private:
 }  // namespace
 
 void wifiStart() {
+#ifdef CONFIG_HOSTNAME
+    WiFi.setHostname(CONFIG_HOSTNAME);  // the name the router sees (DHCP); must come before WiFi.mode()
+#endif
     WiFi.mode(WIFI_STA);
     WiFi.setAutoReconnect(true);
     WiFi.begin(CONFIG_WIFI_SSID, CONFIG_WIFI_PASSWORD);

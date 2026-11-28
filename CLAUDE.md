@@ -4,21 +4,42 @@ Guidance for Claude Code when working in this repository.
 
 ## What this is
 
-A standalone Washington State Ferries monitor for the Waveshare ESP32-S3-LCD-7. The ferry logic is
+A standalone Washington State Ferries monitor for the Waveshare ESP32-S3-Touch-LCD-7. The ferry logic is
 ported from the MagicMirror² module [MMM-WaStateFerry](https://github.com/zchadick/MMM-WaStateFerry),
 and its behavior should match that module unless a difference is listed below.
 
-**Hardware:** ESP32-S3 (16 MB flash, 8 MB OPI PSRAM). 800×480 RGB parallel panel (ST7262). The
-development board is the ESP32-S3-Touch-LCD-7: the same panel, module and CH422G, plus a GT911 touch
-controller on I2C that isn't used, so the firmware also runs on the no-touch ESP32-S3-LCD-7. The
-CH422G IO expander drives touch reset (EXIO1), the backlight (EXIO2, on/off only), LCD reset (EXIO3)
-and SD chip select (EXIO4).
+**Hardware:** ESP32-S3 (16 MB flash, 8 MB OPI PSRAM). 800×480 RGB parallel panel (ST7262) with a
+GT911 touch controller on I2C (address 0x5D, shared with the CH422G). **The touch version
+(ESP32-S3-Touch-LCD-7) is required:** a double tap is the only way to refresh by hand. The no-touch
+ESP32-S3-LCD-7 isn't supported (the firmware starts on it, but logs that touch wasn't found and has
+no manual refresh). The CH422G IO expander drives touch reset (EXIO1), the backlight (EXIO2, on/off
+only), LCD reset (EXIO3) and SD chip select (EXIO4).
 
 **Scope.** Keep it extremely simple:
 - One route (default Seattle 7 → Bainbridge Island 3) and one precomputed basemap for that area.
 - Settings are compile-time only (`include/config.local.h`); reflashing to change them is fine.
-- No touch features, setup portal, GPIO LEDs or buttons, database logging, multi-route support or
-  screen-fade/animation settings.
+- The only touch feature is double tap to refresh (with a cooldown).
+- No other touch features, setup portal, GPIO LEDs or buttons, database logging, multi-route support
+  or screen-fade/animation settings.
+
+### Privacy and background processes
+
+The board runs only what the ferry monitor needs, and sends as little off the device as it can.
+- **No other processes.** The only tasks are the UI loop and the network task, plus what Wi-Fi and
+  the system themselves need (Wi-Fi driver, lwIP, the Wi-Fi event task, esp_timer, idle). Don't add
+  background services, and don't start anything the build happens to link in but doesn't use
+  (Bluetooth, ESP-NOW, mDNS, a web server, OTA updates).
+- **No third-party analytics, telemetry or cloud services**, such as ESP Insights or RainMaker,
+  and no crash or usage reporting.
+- **Only this traffic leaves the device:**
+  - Wi-Fi join and DHCP with the router. The network name comes from the optional
+    `CONFIG_HOSTNAME` in `config.local.h`; keep the name itself out of tracked files.
+  - DNS lookups through the router.
+  - SNTP time sync (`pool.ntp.org`, `time.google.com`, `time.nist.gov`).
+  - HTTPS to WSDOT's API.
+
+  Anything new that would send data off the device needs the user's approval first.
+- The serial log goes only to the USB cable. Nothing is logged to flash or sent over the network.
 
 ## Layout
 
@@ -30,7 +51,7 @@ and SD chip select (EXIO4).
 | `tools/fonts/` | `build.mjs` turns Roboto, Roboto Condensed and Font Awesome glyphs into LVGL fonts (`npm install && npm run build`). |
 | `tools/basemap/` | `build.mjs` pre-renders the map with MMM-WaStateFerry's renderer (pinned commit, fetched into `.cache/`) into `src/ui/map/basemap.{c,h}`. The area and style are in `map.json`. |
 | `src/sim/` | Desktop simulator: headless LVGL display → PNG, curl HTTP, `main`. |
-| `src/board/` | Board firmware: `display` (CH422G, RGB panel, LVGL driver), `network` (Wi-Fi, SNTP, HTTPS), `main` (UI loop and network task). |
+| `src/board/` | Board firmware: `display` (CH422G, RGB panel, LVGL driver), `network` (Wi-Fi, SNTP, HTTPS), `touch` (GT911 reader, first touch point only), `main` (UI loop and network task). |
 | `include/` | `config.example.h` (committed), `config.local.h` (git-ignored), `lv_conf.h`, `app_settings.h`, `wsdot_root_ca.h`. |
 | `test/` | Unity tests (`test_*/test_main.cpp`) and shared `fixtures.h`. |
 | `sim/recordings/` | Recorded WSDOT API responses for replay. |
@@ -55,6 +76,9 @@ and SD chip select (EXIO4).
   each upcoming scheduled or estimated departure). It also loads the reference data (vessel
   abbreviations and terminal locations) once a day, retrying an hour after a failure, and fills
   `FerryState::map`.
+- `manual_refresh`: `DoubleTapDetector` (two short taps close together in time and place) and
+  `ManualRefreshGate` (the cooldown, counting only manual refreshes). The board polls the touch
+  controller every 20 ms from the UI loop and feeds the detector.
 - `platform.h`: the injected `HttpGet`, `Clock` and `Logger`. The board, the simulator and the tests
   each supply their own. Keep hardware and network code out of `ferry_core`.
 
@@ -171,7 +195,7 @@ Do this once, before the first flash. Getting the switch and cable right was the
 bringing this board up, so follow it exactly.
 
 **What you need:**
-- The Waveshare ESP32-S3-Touch-LCD-7 (or the no-touch ESP32-S3-LCD-7).
+- The Waveshare ESP32-S3-Touch-LCD-7 (the touch version is required; see What this is).
 - **A USB-C cable that carries data.** Many USB-C cables only carry power, and they look identical.
   Use one you know transfers data (for example, one you've used to copy files to a phone). With a
   charge-only cable the board powers up and the demo runs, but the computer never sees a serial port.
@@ -271,6 +295,9 @@ build downloads everything again.
 
 ## Conventions
 
+- **Keep README.md up to date.** Any change to behavior, settings or defaults, hardware
+  requirements, setup, build or flash steps, display rules, or limitations updates README.md in the
+  same commit (and CLAUDE.md where it covers the same thing).
 - **Keep the Mac awake during hardware testing (macOS only).** When testing on the board (flashing,
   watching the serial log, or a test build the user watches on the screen), start `caffeinate -dis`
   in the background first. It keeps the system and the display from sleeping. Stop it as soon as that
@@ -297,8 +324,11 @@ build downloads everything again.
 
 - The sailing memory is keyed by scheduled time only, because there's one route.
 - Requests run one after another, not in parallel.
-- There are no buttons, so there's no manual refresh or cooldown. There's no DB logging or
-  multi-page handling.
+- In place of the refresh buttons, a **double tap** on the touchscreen refreshes right away. As
+  with the buttons, double taps within `CONFIG_TOUCH_REFRESH_COOLDOWN_MS` (default 30 s) of the last
+  manual refresh are ignored (timer and pre-departure refreshes don't count toward it), a double tap
+  during a refresh joins that refresh, and the regular interval restarts after it. There's no DB
+  logging or multi-page handling.
 - In place of the STATUS and REFRESH LEDs, the screen shows status: the title's ferry icon turns
   yellow while loading (`ui::setLoading`; the board keeps it yellow for at least 2 s), and the footer
   reports a failed update. MMM-WaStateFerry pulses the icon, but on the board a continuous animation
@@ -424,3 +454,10 @@ ask the user what they see: the jitter doesn't show up in any log.
 4. Basemap (pre-rendered with MMM-WaStateFerry's renderer, stored in flash) and live markers (done)
 5. Board target: display, Wi-Fi, SNTP and HTTPS, then flash to the device (working on the hardware;
    still to check: heap and PSRAM over a full day, including the overnight service-day change)
+6. Double tap to refresh, with a 30-second cooldown (done)
+
+## Backlog
+
+- **Display jitter during refreshes still happens at 13 MHz**, though not on every refresh (seen
+  2026-11-28 while testing double tap to refresh). See [Display jitter](#display-jitter-investigated-on-the-hardware)
+  for what was tried and the untried options (14 MHz, rebuilding the Arduino libraries).

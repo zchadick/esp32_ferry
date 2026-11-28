@@ -31,3 +31,13 @@
 // The default is 4:00 AM.
 #define CONFIG_DAILY_REBOOT_HOUR   4
 #define CONFIG_DAILY_REBOOT_MINUTE 0
+
+// ---- Touchscreen (ESP32-S3-Touch-LCD-7 only) ----
+// A double tap refreshes the data. Double taps within this time (milliseconds) of the last
+// double-tap refresh are ignored; regular refreshes don't count toward it.
+#define CONFIG_TOUCH_REFRESH_COOLDOWN_MS (30 * 1000)
+
+// ---- Network name ----
+// Optional: the name the board gives your router (shown in its device list). Letters, digits and
+// hyphens only. Left out, the board uses Arduino's default (esp32s3-<part of the MAC address>).
+// #define CONFIG_HOSTNAME "your-device-name"
