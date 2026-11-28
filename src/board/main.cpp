@@ -68,8 +68,11 @@ void networkTask(void*) {
     postStatus("Connecting to Wi-Fi\xE2\x80\xA6");
     logLine(ferry::LogLevel::Info, "connecting to Wi-Fi");
     board::wifiStart();
-    while (!board::wifiConnected()) vTaskDelay(pdMS_TO_TICKS(250));
-    logLine(ferry::LogLevel::Info, "Wi-Fi connected");
+    while (!board::wifiConnected()) {
+        board::wifiKeepConnected();
+        if (!board::wifiConnected()) vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+    logLine(ferry::LogLevel::Info, "Wi-Fi connected to " + board::wifiNetworkName());
 
     postStatus("Waiting for time\xE2\x80\xA6");
     board::timeStart();
@@ -94,10 +97,14 @@ void networkTask(void*) {
             Serial.flush();
             ESP.restart();
         }
-        const bool connected = board::wifiConnected();
-        if (connected != wasConnected) {
-            logLine(connected ? ferry::LogLevel::Info : ferry::LogLevel::Warn, connected ? "Wi-Fi reconnected" : "Wi-Fi lost");
-            wasConnected = connected;
+        if (!board::wifiConnected()) {
+            if (wasConnected) logLine(ferry::LogLevel::Warn, "Wi-Fi lost");
+            wasConnected = false;
+            board::wifiKeepConnected();  // scan and join whichever known network is in range
+        }
+        if (!wasConnected && board::wifiConnected()) {
+            logLine(ferry::LogLevel::Info, "Wi-Fi reconnected to " + board::wifiNetworkName());
+            wasConnected = true;
         }
         const bool manual = g_manualRefresh.exchange(false);
         if (manual || board::nowMs() >= service.nextRefreshAt()) {

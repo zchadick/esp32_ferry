@@ -79,7 +79,9 @@ failed load keeps the previous data and is retried an hour later.
 
 2. Copy `include/config.example.h` to `include/config.local.h` and fill in your Wi-Fi details,
    [WSDOT Traveler Information API](https://wsdot.wa.gov/traffic/api/) access code, and route.
-   Git ignores `config.local.h`. The Wi-Fi network must be 2.4 GHz. Never commit this file, and
+   Git ignores `config.local.h`. The Wi-Fi network must be 2.4 GHz. For a board that moves
+   between two places, fill in the second network too (`CONFIG_WIFI_SSID_2` /
+   `CONFIG_WIFI_PASSWORD_2`); otherwise leave its placeholders. Never commit this file, and
    don't share built firmware (`.bin`) files either: they contain these values.
 
 ## Tests
@@ -107,8 +109,9 @@ refresh.)
 while it sets its clock over the internet (SNTP), then loads the ferry data. It refreshes every 5
 minutes and a minute before each departure, as on the MagicMirror, and right away on a double tap
 (at most once every 30 seconds). It restarts itself once a day at
-4:00 AM Seattle time (`CONFIG_DAILY_REBOOT_HOUR` / `_MINUTE` in `config.local.h`). If Wi-Fi drops, it
-reconnects by itself and keeps showing the last data in the meantime.
+4:00 AM Seattle time (`CONFIG_DAILY_REBOOT_HOUR` / `_MINUTE` in `config.local.h`). To connect, it scans and joins
+the strongest of your one or two networks in range. If Wi-Fi drops, it scans again and reconnects by
+itself (to either network), and keeps showing the last data in the meantime.
 
 ### What the build downloads
 
@@ -238,7 +241,7 @@ Its latitudes are extended around the same center to fill the screen's taller ma
 ## Notes
 
 - **Privacy:** the board runs no analytics, telemetry or cloud services. All it sends over the
-  network is what Wi-Fi needs (joining, DHCP, DNS through your router), a time sync (SNTP:
+  network is what Wi-Fi needs (scanning, joining, DHCP, DNS through your router), a time sync (SNTP:
   `pool.ntp.org`, `time.google.com`, `time.nist.gov`), and its HTTPS requests to WSDOT's API.
   Bluetooth stays off. The log goes only to the USB cable. To give the board a recognizable name
   in your router's device list, set `CONFIG_HOSTNAME` in `config.local.h`.

@@ -3,8 +3,13 @@
 #pragma once
 
 // ---- Wi-Fi ----
-#define CONFIG_WIFI_SSID     "your-wifi-name"
-#define CONFIG_WIFI_PASSWORD "your-wifi-password"
+// One or two 2.4 GHz networks, for a board that moves between two places. At start-up and after
+// a drop, the board scans and joins the strongest of these in range. Leave the second pair as
+// placeholders (or delete it) if there's only one network.
+#define CONFIG_WIFI_SSID       "your-wifi-name"
+#define CONFIG_WIFI_PASSWORD   "your-wifi-password"
+#define CONFIG_WIFI_SSID_2     "your-second-wifi-name"
+#define CONFIG_WIFI_PASSWORD_2 "your-second-wifi-password"
 
 // ---- WSDOT Traveler Information API ----
 // Required. Request a free access code at https://wsdot.wa.gov/traffic/api/
