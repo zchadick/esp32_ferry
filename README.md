@@ -110,7 +110,9 @@ while it sets its clock over the internet (SNTP), then loads the ferry data. It 
 minutes and a minute before each departure, as on the MagicMirror, and right away on a double tap
 (at most once every 30 seconds). It restarts itself once a day at
 4:00 AM Seattle time (`CONFIG_DAILY_REBOOT_HOUR` / `_MINUTE` in `config.local.h`). To connect, it scans and joins
-the strongest of your one or two networks in range. If Wi-Fi drops, it scans again and reconnects by
+the strongest of your one or two networks in range. If it can't, the screen says why under
+"Connecting to Wi-Fi…" (no saved network in range, password rejected, connection refused, or timed
+out) and it keeps trying every few seconds. If Wi-Fi drops, it scans again and reconnects by
 itself (to either network), and keeps showing the last data in the meantime.
 
 ### What the build downloads

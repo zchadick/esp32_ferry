@@ -4,14 +4,22 @@
 #include <string>
 
 #include "platform.h"
+#include "wifi_problem.h"
 
 namespace board {
 
 // Set up Wi-Fi with the networks in config.local.h (one or two). Doesn't connect yet.
 void wifiStart();
-// If not connected: scan, then join the strongest known network in range. Blocks for up to about
-// 15 s; call it from the network task, repeatedly, until connected and again after a drop.
-void wifiKeepConnected();
+// The outcome of wifiKeepConnected(). `detail` is for the serial log only (network name, reason).
+struct WifiAttempt {
+    ferry::WifiProblem problem = ferry::WifiProblem::None;
+    std::string detail;
+};
+
+// If not connected: scan, then try the configured networks in range, strongest first. Blocks for
+// a few seconds, plus up to 10 s per network tried; call it from the network task, repeatedly,
+// until connected and again after a drop. Returns None once connected.
+WifiAttempt wifiKeepConnected();
 bool wifiConnected();
 // The name of the network joined (for the serial log only)
 std::string wifiNetworkName();

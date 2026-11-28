@@ -4,9 +4,12 @@
 #include <HTTPClient.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
-#include <WiFiMulti.h>
 #include <sys/time.h>
 #include <time.h>
+
+#include <algorithm>
+#include <atomic>
+#include <vector>
 
 #include "app_settings.h"
 #include "wsdot_root_ca.h"
@@ -18,11 +21,28 @@ namespace {
 // Any time before this means the clock hasn't been set yet (2024-01-01)
 constexpr time_t kValidAfter = 1704067200;
 
-// The known networks (config.local.h). run() scans and joins the strongest one in range.
-WiFiMulti g_wifiMulti;
+// The networks in config.local.h
+struct KnownNetwork {
+    const char* ssid;
+    const char* password;
+};
+constexpr KnownNetwork kNetworks[] = {
+    {CONFIG_WIFI_SSID, CONFIG_WIFI_PASSWORD},
+#ifdef CONFIG_WIFI_SSID_2
+    {CONFIG_WIFI_SSID_2, CONFIG_WIFI_PASSWORD_2},
+#endif
+};
 
-// Time allowed to join a network once the scan has picked it
+// Time allowed to join a network once the scan has found it
 constexpr uint32_t kJoinTimeoutMs = 10000;
+
+// The last reason given for a disconnect, written by the Wi-Fi event task. 0: none since reset.
+std::atomic<uint8_t> g_disconnectReason{0};
+
+void onDisconnected(arduino_event_id_t, arduino_event_info_t info) {
+    const uint8_t reason = info.wifi_sta_disconnected.reason;
+    if (reason != WIFI_REASON_ASSOC_LEAVE) g_disconnectReason = reason;  // ASSOC_LEAVE: the board left by itself
+}
 
 // Collects a response body. Large bodies (the season's timetable) land in PSRAM, because big
 // allocations go there automatically when PSRAM is enabled.
@@ -56,14 +76,55 @@ void wifiStart() {
     // Reconnecting is left to wifiKeepConnected(), which scans again and so can also switch to the
     // other network. The driver's own auto-reconnect would only retry the last one.
     WiFi.setAutoReconnect(false);
-    g_wifiMulti.addAP(CONFIG_WIFI_SSID, CONFIG_WIFI_PASSWORD);
-#ifdef CONFIG_WIFI_SSID_2
-    g_wifiMulti.addAP(CONFIG_WIFI_SSID_2, CONFIG_WIFI_PASSWORD_2);
-#endif
+    WiFi.onEvent(onDisconnected, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
 }
 
-void wifiKeepConnected() {
-    if (!wifiConnected()) g_wifiMulti.run(kJoinTimeoutMs);
+WifiAttempt wifiKeepConnected() {
+    WifiAttempt result;
+    if (wifiConnected()) return result;
+    WiFi.disconnect();  // stop any join still running, so the scan can start
+
+    // The configured networks in range, strongest first
+    struct Candidate {
+        const KnownNetwork* network;
+        int32_t rssi;
+        int32_t channel;
+        uint8_t bssid[6];
+    };
+    std::vector<Candidate> candidates;
+    const int found = WiFi.scanNetworks();
+    for (int i = 0; i < found; i++) {
+        for (const KnownNetwork& known : kNetworks) {
+            if (WiFi.SSID(i) != known.ssid) continue;
+            Candidate c{&known, WiFi.RSSI(i), WiFi.channel(i), {}};
+            memcpy(c.bssid, WiFi.BSSID(i), sizeof(c.bssid));
+            candidates.push_back(c);
+        }
+    }
+    WiFi.scanDelete();
+    std::sort(candidates.begin(), candidates.end(), [](const Candidate& a, const Candidate& b) { return a.rssi > b.rssi; });
+    if (candidates.empty()) {
+        result.problem = ferry::WifiProblem::NoKnownNetwork;
+        result.detail = found < 0 ? "scan failed" : std::to_string(found) + " networks seen";
+        return result;
+    }
+
+    // Try each in turn; report the first failure (the strongest network's)
+    for (const Candidate& c : candidates) {
+        g_disconnectReason = 0;
+        WiFi.begin(c.network->ssid, c.network->password, c.channel, c.bssid);
+        const uint32_t started = millis();
+        while (!wifiConnected() && millis() - started < kJoinTimeoutMs) delay(100);
+        if (wifiConnected()) return WifiAttempt{};
+        const uint8_t reason = g_disconnectReason;
+        WiFi.disconnect();
+        if (result.problem == ferry::WifiProblem::None) {
+            result.problem = ferry::classifyWifiFailure(reason);
+            result.detail = std::string(c.network->ssid) + ", " +
+                            (reason ? WiFi.STA.disconnectReasonName(static_cast<wifi_err_reason_t>(reason)) : "no reason given");
+        }
+    }
+    return result;
 }
 
 bool wifiConnected() { return WiFi.status() == WL_CONNECTED; }

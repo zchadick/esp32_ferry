@@ -79,6 +79,9 @@ The board runs only what the ferry monitor needs, and sends as little off the de
 - `manual_refresh`: `DoubleTapDetector` (two short taps close together in time and place) and
   `ManualRefreshGate` (the cooldown, counting only manual refreshes). The board polls the touch
   controller every 20 ms from the UI loop and feeds the detector.
+- `wifi_problem`: why joining Wi-Fi failed (`classifyWifiFailure`, from ESP-IDF's disconnect reason
+  code) and the text for it. Before the first data, the board shows that text under "Connecting to
+  Wi-Fi…" and logs the reason; after that, the screen keeps the last data.
 - `platform.h`: the injected `HttpGet`, `Clock` and `Logger`. The board, the simulator and the tests
   each supply their own. Keep hardware and network code out of `ferry_core`.
 
@@ -175,7 +178,8 @@ Then update the table above. Don't use the `stable` URL: it moves, so builds sto
    - `CONFIG_WIFI_SSID`, `CONFIG_WIFI_PASSWORD`: your 2.4 GHz Wi-Fi network (the ESP32-S3 has no 5 GHz).
    - `CONFIG_WIFI_SSID_2`, `CONFIG_WIFI_PASSWORD_2`: an optional second network, for a board that moves
      between two places. Leave the placeholders if there's only one. The board scans and joins the
-     strongest known network in range (Arduino's `WiFiMulti`), at start-up and again after a drop.
+     strongest known network in range (trying the other if that fails), at start-up and again after
+     a drop.
    - `CONFIG_WSDOT_API_KEY`: a free WSDOT access code from <https://wsdot.wa.gov/traffic/api/>.
    - The route and display settings can stay at their defaults.
 
@@ -336,7 +340,7 @@ build downloads everything again.
   yellow while loading (`ui::setLoading`; the board keeps it yellow for at least 2 s), and the footer
   reports a failed update. MMM-WaStateFerry pulses the icon, but on the board a continuous animation
   during a refresh made the whole screen jitter. Before the first data, `ui::showStatus` shows
-  "Connecting to Wi-Fi…" and "Waiting for time…".
+  "Connecting to Wi-Fi…" (with the reason, if a join failed) and "Waiting for time…".
 - The current Seattle time and date are shown at the top right (`ui::tick`); the colon blinks once a
   second.
 - The sailing rows show the vessel's three-letter abbreviation (from vesselbasics, looked up by name;
