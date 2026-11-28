@@ -63,14 +63,36 @@ void logLine(ferry::LogLevel level, const std::string& message) {
     Serial.printf("[%s] %s: %s\n", when.c_str(), names[static_cast<int>(level)], message.c_str());
 }
 
+// Time between tries to join Wi-Fi while not connected
+constexpr uint32_t kWifiRetryMs = 5000;
+
+// One try to join Wi-Fi. Logs a failure when its kind changes, or once a minute while it lasts.
+ferry::WifiProblem tryWifi() {
+    static ferry::WifiProblem lastLogged = ferry::WifiProblem::None;
+    static uint32_t lastLoggedAt = 0;
+    const board::WifiAttempt attempt = board::wifiKeepConnected();
+    if (attempt.problem == ferry::WifiProblem::None) {
+        lastLogged = ferry::WifiProblem::None;
+    } else if (attempt.problem != lastLogged || millis() - lastLoggedAt >= 60000) {
+        logLine(ferry::LogLevel::Warn,
+                "Wi-Fi: " + ferry::wifiProblemLogText(attempt.problem) + " (" + attempt.detail + ")");
+        lastLogged = attempt.problem;
+        lastLoggedAt = millis();
+    }
+    return attempt.problem;
+}
+
 // Wi-Fi, clock, then refreshes forever
 void networkTask(void*) {
     postStatus("Connecting to Wi-Fi\xE2\x80\xA6");
     logLine(ferry::LogLevel::Info, "connecting to Wi-Fi");
     board::wifiStart();
-    while (!board::wifiConnected()) {
-        board::wifiKeepConnected();
-        if (!board::wifiConnected()) vTaskDelay(pdMS_TO_TICKS(1000));
+    for (;;) {
+        const ferry::WifiProblem problem = tryWifi();
+        if (problem == ferry::WifiProblem::None) break;
+        // Before the first data the screen has room to say why
+        postStatus("Connecting to Wi-Fi\xE2\x80\xA6\n\n" + ferry::wifiProblemScreenText(problem));
+        vTaskDelay(pdMS_TO_TICKS(kWifiRetryMs));
     }
     logLine(ferry::LogLevel::Info, "Wi-Fi connected to " + board::wifiNetworkName());
 
@@ -100,7 +122,13 @@ void networkTask(void*) {
         if (!board::wifiConnected()) {
             if (wasConnected) logLine(ferry::LogLevel::Warn, "Wi-Fi lost");
             wasConnected = false;
-            board::wifiKeepConnected();  // scan and join whichever known network is in range
+            // Scan and join whichever configured network is in range. The screen keeps the last data,
+            // and the footer reports the failed updates.
+            static uint32_t lastTry = 0;
+            if (lastTry == 0 || millis() - lastTry >= kWifiRetryMs) {
+                lastTry = millis();
+                tryWifi();
+            }
         }
         if (!wasConnected && board::wifiConnected()) {
             logLine(ferry::LogLevel::Info, "Wi-Fi reconnected to " + board::wifiNetworkName());
