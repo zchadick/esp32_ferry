@@ -18,7 +18,8 @@ only), LCD reset (EXIO3) and SD chip select (EXIO4).
 **Scope.** Keep it extremely simple:
 - One route (default Seattle 7 → Bainbridge Island 3) and one precomputed basemap for that area.
 - Settings are compile-time only (`include/config.local.h`); reflashing to change them is fine.
-- The only touch feature is double tap to refresh (with a cooldown).
+- The only touch feature is double tap to refresh (with a cooldown), which also wakes the screen
+  during its nightly off hours.
 - No other touch features, setup portal, GPIO LEDs or buttons, database logging, multi-route support
   or screen-fade/animation settings.
 
@@ -79,6 +80,11 @@ The board runs only what the ferry monitor needs, and sends as little off the de
 - `manual_refresh`: `DoubleTapDetector` (two short taps close together in time and place) and
   `ManualRefreshGate` (the cooldown, counting only manual refreshes). The board polls the touch
   controller every 20 ms from the UI loop and feeds the detector.
+- `screen_schedule`: the nightly off hours (`inScreenOffHours`, Seattle time, may wrap past
+  midnight), `ScreenSchedule` (a double-tap wake lasts until the next off time), and `flashColorAt`
+  (the color flash in the minute before the daily reboot). The board turns the backlight off and
+  covers the screen in black (`ui::showCover`). Before `ESP.restart()` it leaves a note in RTC memory
+  (the time and any wake), so after the 4:00 AM reboot it starts dark without waiting for SNTP.
 - `wifi_problem`: why joining Wi-Fi failed (`classifyWifiFailure`, from ESP-IDF's disconnect reason
   code) and the text for it. Before the first data, the board shows that text under "Connecting to
   Wi-Fi…" and logs the reason; after that, the screen keeps the last data.
@@ -352,7 +358,13 @@ build downloads everything again.
 - `CONFIG_MAX_SAILINGS` defaults to 7 (MMM-WaStateFerry: 5), which with one departed sailing fills
   the screen's 8 rows. A ninth row (two departures in the last 30 minutes) is cut off.
 - The board restarts once a day at `CONFIG_DAILY_REBOOT_HOUR:MINUTE` Seattle time (default 4:00 AM),
-  using `nextSeattleTimeOfDay`. It's checked between refreshes, never during one.
+  using `nextSeattleTimeOfDay`. It's checked between refreshes, never during one. A minute before,
+  the screen flashes red, green, blue, white and black (3 s each).
+- The screen is off from `CONFIG_SCREEN_OFF_*` to `CONFIG_SCREEN_ON_*` (default midnight to 6:00 AM
+  Seattle time): backlight off, screen black, refreshes still running. A double tap wakes it (and
+  refreshes, with the usual cooldown) until the next off time. To test it without waiting for night,
+  build with `PLATFORMIO_BUILD_FLAGS="-D BOARD_TEST_SCREEN_OFF_MIN=<min> -D BOARD_TEST_SCREEN_ON_MIN=<min> -D BOARD_TEST_REBOOT_EVERY_MIN=5"`
+  (minutes after Seattle midnight; reboots at each whole 5 minutes).
 - The map has a single precomputed area with no map settings at runtime. Marker colors and sizes are
   MMM-WaStateFerry's defaults, set in `src/ui/map_layer.cpp`. Map reference data is retried an hour
   after a failed load; MMM-WaStateFerry waits a day.

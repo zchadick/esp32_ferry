@@ -13,6 +13,8 @@ bool displayInit();
 
 // Turn the backlight on (after the first screen has been drawn, so no garbage shows)
 void backlightOn();
+// Turn it off (at night). Call only from the UI task, which owns the I2C bus it shares with touch.
+void backlightOff();
 
 // Frames sent to the panel since start-up (counted at each vertical sync)
 uint32_t frameCount();

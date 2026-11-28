@@ -9,6 +9,7 @@
 #endif
 
 #include "ferry_service.h"
+#include "screen_schedule.h"
 
 // Settings added after a config.local.h may have been made: defaults, so older files still build
 #ifndef CONFIG_DAILY_REBOOT_HOUR
@@ -20,6 +21,18 @@
 #ifndef CONFIG_TOUCH_REFRESH_COOLDOWN_MS
 #define CONFIG_TOUCH_REFRESH_COOLDOWN_MS (30 * 1000)
 #endif
+#ifndef CONFIG_SCREEN_OFF_HOUR
+#define CONFIG_SCREEN_OFF_HOUR 0
+#endif
+#ifndef CONFIG_SCREEN_OFF_MINUTE
+#define CONFIG_SCREEN_OFF_MINUTE 0
+#endif
+#ifndef CONFIG_SCREEN_ON_HOUR
+#define CONFIG_SCREEN_ON_HOUR 6
+#endif
+#ifndef CONFIG_SCREEN_ON_MINUTE
+#define CONFIG_SCREEN_ON_MINUTE 0
+#endif
 
 inline ferry::Settings appSettings() {
   ferry::Settings s;
@@ -29,4 +42,13 @@ inline ferry::Settings appSettings() {
   s.maxSailings = CONFIG_MAX_SAILINGS;
   s.updateIntervalMs = CONFIG_UPDATE_INTERVAL_MS;
   return s;
+}
+
+inline ferry::ScreenHours appScreenHours() {
+  ferry::ScreenHours h;
+  h.offHour = CONFIG_SCREEN_OFF_HOUR;
+  h.offMinute = CONFIG_SCREEN_OFF_MINUTE;
+  h.onHour = CONFIG_SCREEN_ON_HOUR;
+  h.onMinute = CONFIG_SCREEN_ON_MINUTE;
+  return h;
 }

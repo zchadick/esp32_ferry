@@ -25,4 +25,9 @@ void setLoading(bool loading);
 // Show a status line (e.g. "Connecting to Wi-Fi…") in place of the rows, before the first data arrives
 void showStatus(const std::string& text);
 
+// Cover the whole screen with one color (0xRRGGBB), or remove the cover with a negative value.
+// Used for black while the screen is off at night and for the flash before the daily reboot; the
+// screen underneath keeps updating.
+void showCover(int64_t color);
+
 }  // namespace ui
