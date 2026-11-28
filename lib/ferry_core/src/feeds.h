@@ -39,10 +39,11 @@ struct VesselLocation {
   double heading = 0;  // degrees clockwise from north
 };
 
-// ---- vesselbasics (vessel abbreviations, for map labels) ----
+// ---- vesselbasics (vessel abbreviations, for map labels and the sailing rows) ----
 struct VesselBasic {
   int vesselId = 0;
   std::string abbrev;
+  std::string name;
 };
 
 // ---- terminallocations (terminal positions, for the map) ----

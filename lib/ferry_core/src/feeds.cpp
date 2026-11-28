@@ -110,7 +110,7 @@ bool parseSailingSpace(const std::string& json, std::vector<DepartureSpace>& out
     if (!departure || arrivals.isNull()) continue;
     DepartureSpace space;
     space.departureMs = *departure;
-    // Only a real `true` counts as cancelled
+    // Only a real `true` counts as canceled
     space.isCancelled = item["IsCancelled"].is<bool>() && item["IsCancelled"].as<bool>();
     for (JsonObjectConst a : arrivals) {
       ArrivalSpace entry;
@@ -213,10 +213,13 @@ bool parseVesselBasics(const std::string& json, std::vector<VesselBasic>& out, s
   JsonObject v = filter[0].to<JsonObject>();
   v["VesselID"] = true;
   v["VesselAbbrev"] = true;
+  v["VesselName"] = true;
 
   JsonDocument doc;
   if (!deserialize(json, doc, filter, error)) return false;
-  for (JsonObjectConst item : doc.as<JsonArrayConst>()) out.push_back({item["VesselID"] | 0, item["VesselAbbrev"] | ""});
+  for (JsonObjectConst item : doc.as<JsonArrayConst>()) {
+    out.push_back({item["VesselID"] | 0, item["VesselAbbrev"] | "", item["VesselName"] | ""});
+  }
   return true;
 }
 

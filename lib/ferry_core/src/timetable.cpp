@@ -164,11 +164,11 @@ std::optional<std::vector<ExpectedSailing>> Timetable::expectedFor(const std::st
         lastFailure_.reset();
         if (!loaded_->available) {
           log_(LogLevel::Info, "Timetable not used for " + date + " (" + reason +
-                                   "); cancellations come only from WSF's cancelled flag.");
+                                   "); cancellations come only from WSF's canceled flag.");
         }
       } else {
         lastFailure_ = Failure{key, clock_()};
-        log_(LogLevel::Warn, "Timetable not loaded (removed sailings won't show as cancelled until it is): " + error);
+        log_(LogLevel::Warn, "Timetable not loaded (removed sailings won't show as canceled until it is): " + error);
       }
     }
   }

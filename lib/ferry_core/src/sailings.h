@@ -25,7 +25,7 @@ constexpr int64_t RECENT_DEPARTURE_MS = 30LL * 60 * 1000;
 // cancellation. Memory only; rebuilt from the API after a restart.
 struct SailingMemoryEntry {
   std::optional<int64_t> actualLeft;
-  bool cancelled = false;
+  bool canceled = false;
   std::optional<int> driveUpSpaceCount;
   std::optional<int> maxSpaceCount;
   std::optional<std::string> vesselName;  // the boat that ran a removed sailing
@@ -38,6 +38,7 @@ struct SailingRow {
   int64_t departingTimestamp = 0;  // scheduled
   int64_t estDeptTimestamp = 0;    // scheduled + the vessel's delay
   std::string vesselName;
+  std::string vesselAbbrev;  // e.g. "WEN" (from the reference data; empty until it has loaded)
   int delayMinutes = 0;
   bool hasDeparted = false;
   std::optional<int> driveUpSpaceCount;
@@ -45,9 +46,9 @@ struct SailingRow {
   bool isCancelled = false;
   // Shown after "Dep:": actual departure when known, otherwise the estimate
   int64_t departedTimestamp = 0;
-  // Used for the 30-minute window: actual departure, else scheduled time (cancelled), else estimate
+  // Used for the 30-minute window: actual departure, else scheduled time (canceled), else estimate
   int64_t departedAt = 0;
-  // Upcoming order: cancelled sailings sort by scheduled time
+  // Upcoming order: canceled sailings sort by scheduled time
   int64_t sortTimestamp = 0;
 };
 
@@ -59,7 +60,7 @@ struct BuildInput {
   int arrivingTerminalId = 0;
   int maxSailings = 5;
   int64_t now = 0;
-  // The timetable's sailings for today; any missing from the schedule were removed by WSF and count as cancelled
+  // The timetable's sailings for today; any missing from the schedule were removed by WSF and count as canceled
   const std::vector<ExpectedSailing>* expected = nullptr;
 };
 

@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 
 #include "ferry_service.h"
 
@@ -14,10 +15,14 @@ void create();
 // Show the latest state. `now` is UTC ms.
 void show(const ferry::FerryState& state, int64_t now);
 
-// Keep the clock current: call often (it only redraws when the minute changes)
+// Keep the clock current: call several times a second (the colon blinks once a second; the date
+// only redraws when the minute changes)
 void tick(int64_t now);
 
-// The title's ferry icon pulses while new data is loading
+// The title's ferry icon turns yellow while new data is loading
 void setLoading(bool loading);
+
+// Show a status line (e.g. "Connecting to Wi-Fi…") in place of the rows, before the first data arrives
+void showStatus(const std::string& text);
 
 }  // namespace ui

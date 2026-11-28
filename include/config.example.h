@@ -22,6 +22,12 @@
 
 // ---- Display ----
 // Number of upcoming sailings to show (recently departed sailings are shown in addition)
-#define CONFIG_MAX_SAILINGS 5
+#define CONFIG_MAX_SAILINGS 7
 // Time between data refreshes, in milliseconds
 #define CONFIG_UPDATE_INTERVAL_MS (5 * 60 * 1000)
+
+// ---- Daily reboot ----
+// The board restarts once a day at this Seattle time (24-hour clock), as a clean slate.
+// The default is 4:00 AM.
+#define CONFIG_DAILY_REBOOT_HOUR   4
+#define CONFIG_DAILY_REBOOT_MINUTE 0

@@ -68,12 +68,12 @@ inline std::string vesselsJson(const std::vector<V>& vessels) {
 struct Sp {
   int64_t at;
   int count = 197;
-  bool cancelled = false;
+  bool canceled = false;
 };
 inline std::string spaceJson(const std::vector<Sp>& departures, int arrivingTerminal = 7) {
   return "{\"DepartingSpaces\":" + jsonArray(departures, [&](const Sp& d) {
            std::string t = std::to_string(arrivingTerminal);
-           return "{\"Departure\":" + str(wsdot(d.at)) + ",\"IsCancelled\":" + (d.cancelled ? "true" : "false") +
+           return "{\"Departure\":" + str(wsdot(d.at)) + ",\"IsCancelled\":" + (d.canceled ? "true" : "false") +
                   ",\"SpaceForArrivalTerminals\":[{\"TerminalID\":" + t + ",\"ArrivalTerminalIDs\":[" + t +
                   "],\"DriveUpSpaceCount\":" + std::to_string(d.count) + ",\"MaxSpaceCount\":197}]}";
          }) +

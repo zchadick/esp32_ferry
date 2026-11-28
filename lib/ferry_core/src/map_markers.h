@@ -14,6 +14,7 @@ namespace ferry {
 // Vessel abbreviations and terminal positions (refreshed daily; see FerryService)
 struct ReferenceData {
   std::map<int, std::string> abbrevById;
+  std::map<std::string, std::string> abbrevByName;  // the sailing rows only know the vessel's name
   std::vector<TerminalLocation> terminals;
 };
 

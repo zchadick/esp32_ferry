@@ -95,7 +95,7 @@ BuildResult buildSailings(const BuildInput& in, DelayTracker& delays, SailingMem
   if (in.space) {
     for (const DepartureSpace& dep : *in.space) {
       // Remember cancellations; the feed drops sailings a few minutes after their scheduled time
-      if (dep.isCancelled) memory[dep.departureMs].cancelled = true;
+      if (dep.isCancelled) memory[dep.departureMs].canceled = true;
 
       // Multi-stop routes list several arrival terminals; pick the one for this route
       auto arrival = std::find_if(dep.arrivals.begin(), dep.arrivals.end(), [&](const ArrivalSpace& a) {
@@ -127,10 +127,10 @@ BuildResult buildSailings(const BuildInput& in, DelayTracker& delays, SailingMem
     static const SailingMemoryEntry emptyEntry;
     const SailingMemoryEntry& remembered = memoryIt == memory.end() ? emptyEntry : memoryIt->second;
     std::optional<int64_t> actualLeft = remembered.actualLeft;
-    // Cancelled: flagged by WSF, or removed from the schedule and no vessel left on it
-    bool isCancelled = (space && space->isCancelled) || remembered.cancelled || (sailing.removed && !actualLeft);
+    // Canceled: flagged by WSF, or removed from the schedule and no vessel left on it
+    bool isCancelled = (space && space->isCancelled) || remembered.canceled || (sailing.removed && !actualLeft);
 
-    // Departed: a cancelled sailing once its scheduled time passes; otherwise the boat actually left.
+    // Departed: a canceled sailing once its scheduled time passes; otherwise the boat actually left.
     // Without real data (e.g. after a restart), use the estimate unless the boat is still at the dock for it.
     bool hasDeparted;
     if (isCancelled) {
