@@ -144,6 +144,8 @@ bool displayInit() {
 
 void backlightOn() { setExio(g_exio | kBacklight); }
 
+void backlightOff() { setExio(g_exio & ~kBacklight); }
+
 uint32_t frameCount() { return g_frames; }
 
 }  // namespace board

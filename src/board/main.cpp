@@ -8,9 +8,15 @@
 // A double tap on the touchscreen asks the network task for a refresh right away (see manual_refresh.h).
 //
 // Serial (115200 baud, UART USB-C port) logs start-up, each refresh, and free memory every minute.
-// The board restarts once a day at CONFIG_DAILY_REBOOT_HOUR:MINUTE, Seattle time.
+// The board restarts once a day at CONFIG_DAILY_REBOOT_HOUR:MINUTE, Seattle time. A minute before,
+// the screen flashes solid colors (see screen_schedule.h).
+// The backlight is off during CONFIG_SCREEN_OFF/ON hours, with the screen black; a double tap wakes it
+// until the next off time. A note in RTC memory carries the time and any wake across the daily
+// reboot, so the board comes back dark (and knows the time before SNTP) when it reboots at night.
 
 #include <Arduino.h>
+#include <esp_attr.h>
+#include <esp_system.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <lvgl.h>
@@ -24,6 +30,7 @@
 #include "manual_refresh.h"
 #include "network.h"
 #include "pacific_time.h"
+#include "screen_schedule.h"
 #include "touch.h"
 #include "ui.h"
 
@@ -36,12 +43,30 @@ struct Mailbox {
     bool statusChanged = false;
     ferry::FerryState state;
     bool stateChanged = false;
+    int64_t rebootAt = 0;    // set by the network task once the clock is set (for the flash)
+    int64_t wokenUntil = 0;  // set by the UI task (saved in the restart note)
 };
 
 Mailbox g_mail;
 std::atomic<bool> g_loading{false};
 std::atomic<bool> g_manualRefresh{false};  // set by a double tap, cleared when the refresh starts
 TaskHandle_t g_networkTask = nullptr;
+
+// Left in RTC memory by the daily reboot (it survives a software restart, not a power cut)
+struct RestartNote {
+    uint32_t magic;
+    int64_t savedAt;     // UTC ms just before the restart
+    int64_t wokenUntil;  // ScreenSchedule::wokenUntil()
+};
+constexpr uint32_t kRestartNoteMagic = 0x5c4ee70f;
+RTC_NOINIT_ATTR RestartNote g_restartNote;
+
+// From the note, if this start follows the daily reboot: a clock to use until SNTP sets the real one
+bool g_haveRestartClock = false;
+int64_t g_restartClockBase = 0;  // UTC ms at millis() == 0, roughly
+
+bool g_screenLit = true;
+std::atomic<bool> g_wakeRequested{false};  // a double tap while dark
 
 void postStatus(const std::string& text) {
     xSemaphoreTake(g_mail.lock, portMAX_DELAY);
@@ -109,13 +134,28 @@ void networkTask(void*) {
     logLine(ferry::LogLevel::Warn, "test build: refreshing every " + std::to_string(BOARD_REFRESH_OVERRIDE_MS / 1000) + " s");
 #endif
     ferry::FerryService service(settings, board::httpsGet(logLine), board::nowMs, logLine);
+#ifdef BOARD_TEST_REBOOT_EVERY_MIN
+    // Testing only: reboot at the next whole multiple of this many minutes
+    constexpr int64_t kEvery = BOARD_TEST_REBOOT_EVERY_MIN * ferry::MINUTE_MS;
+    const int64_t rebootAt = (board::nowMs() / kEvery + 1) * kEvery;
+    logLine(ferry::LogLevel::Warn, "test build: rebooting every " + std::to_string(BOARD_TEST_REBOOT_EVERY_MIN) + " min");
+#else
     const int64_t rebootAt = ferry::nextSeattleTimeOfDay(board::nowMs(), CONFIG_DAILY_REBOOT_HOUR, CONFIG_DAILY_REBOOT_MINUTE);
+#endif
     logLine(ferry::LogLevel::Info, "daily reboot at " + ferry::seattleClock(rebootAt));
+    xSemaphoreTake(g_mail.lock, portMAX_DELAY);
+    g_mail.rebootAt = rebootAt;
+    xSemaphoreGive(g_mail.lock);
     bool wasConnected = true;
     for (;;) {
         // Daily restart (checked between refreshes, never during one)
         if (board::nowMs() >= rebootAt) {
             logLine(ferry::LogLevel::Info, "daily reboot");
+            xSemaphoreTake(g_mail.lock, portMAX_DELAY);
+            g_restartNote.wokenUntil = g_mail.wokenUntil;
+            xSemaphoreGive(g_mail.lock);
+            g_restartNote.savedAt = board::nowMs();
+            g_restartNote.magic = kRestartNoteMagic;
             Serial.flush();
             ESP.restart();
         }
@@ -163,6 +203,8 @@ void checkTouch(uint32_t now) {
     int x = 0, y = 0;
     const bool touched = board::touchRead(x, y);
     if (!doubleTap.update(touched, x, y, now)) return;
+    // While dark at night, a double tap also wakes the screen (and refreshes, as below)
+    if (!g_screenLit) g_wakeRequested = true;
     if (!board::timeValid() || g_loading || g_manualRefresh) {
         logLine(ferry::LogLevel::Debug, "double tap ignored (not ready or already refreshing)");
     } else if (!gate.tryStart(now)) {
@@ -170,6 +212,68 @@ void checkTouch(uint32_t now) {
     } else {
         g_manualRefresh = true;
         if (g_networkTask != nullptr) xTaskNotifyGive(g_networkTask);
+    }
+}
+
+ferry::ScreenHours screenHours() {
+#if defined(BOARD_TEST_SCREEN_OFF_MIN) && defined(BOARD_TEST_SCREEN_ON_MIN)
+    // Testing only: off and on as minutes after Seattle midnight
+    ferry::ScreenHours h;
+    h.offHour = BOARD_TEST_SCREEN_OFF_MIN / 60;
+    h.offMinute = BOARD_TEST_SCREEN_OFF_MIN % 60;
+    h.onHour = BOARD_TEST_SCREEN_ON_MIN / 60;
+    h.onMinute = BOARD_TEST_SCREEN_ON_MIN % 60;
+    return h;
+#else
+    return appScreenHours();
+#endif
+}
+
+ferry::ScreenSchedule g_schedule(screenHours());
+
+// The time for the screen schedule: the real clock once set, else the restart note's estimate.
+// False if neither is known (a cold start before SNTP), when the screen stays lit.
+bool screenClock(int64_t& now) {
+    if (board::timeValid()) {
+        now = board::nowMs();
+        return true;
+    }
+    if (!g_haveRestartClock) return false;
+    now = g_restartClockBase + millis();
+    return true;
+}
+
+// Light or darken the screen by the schedule, and show the pre-reboot flash. UI task only.
+void updateScreen() {
+    int64_t now = 0;
+    if (!screenClock(now)) return;
+
+    if (g_wakeRequested.exchange(false) && !g_screenLit) {
+        g_schedule.wake(now);
+        logLine(ferry::LogLevel::Info, "screen woken by double tap until " + ferry::seattleClock(g_schedule.wokenUntil()));
+        xSemaphoreTake(g_mail.lock, portMAX_DELAY);
+        g_mail.wokenUntil = g_schedule.wokenUntil();
+        xSemaphoreGive(g_mail.lock);
+    }
+
+    xSemaphoreTake(g_mail.lock, portMAX_DELAY);
+    const int64_t rebootAt = g_mail.rebootAt;
+    xSemaphoreGive(g_mail.lock);
+
+    const bool lit = g_schedule.screenOn(now);
+    const int64_t flash = rebootAt > 0 ? ferry::flashColorAt(now, rebootAt) : -1;
+    ui::showCover(flash >= 0 ? flash : (lit ? -1 : 0x000000));
+
+    if (lit == g_screenLit) return;
+    g_screenLit = lit;
+    if (lit) {
+        lv_refr_now(nullptr);  // draw the ferry screen before the light comes on
+        board::backlightOn();
+        logLine(ferry::LogLevel::Info, "screen on");
+    } else {
+        board::backlightOff();
+        logLine(ferry::LogLevel::Info, "screen off until " +
+                                           ferry::seattleClock(ferry::nextSeattleTimeOfDay(now, screenHours().onHour, screenHours().onMinute)));
     }
 }
 
@@ -184,14 +288,30 @@ void setup() {
                   static_cast<unsigned long>(ESP.getFreeHeap()));
 
     g_mail.lock = xSemaphoreCreateMutex();
+
+    // After the daily reboot, the restart note gives the time and any wake (read once, then cleared)
+    const esp_reset_reason_t reason = esp_reset_reason();
+    if (reason == ESP_RST_SW && g_restartNote.magic == kRestartNoteMagic) {
+        g_haveRestartClock = true;
+        g_restartClockBase = g_restartNote.savedAt - static_cast<int64_t>(millis());
+        g_schedule.restoreWake(g_restartNote.wokenUntil);
+        g_mail.wokenUntil = g_restartNote.wokenUntil;
+        Serial.println("Restarted by the daily reboot");
+    }
+    g_restartNote.magic = 0;
+
     if (!board::displayInit()) {
         Serial.println("Display failed; stopping.");
         return;
     }
     ui::create();
+    // Dark at start-up only after a daily reboot inside the off hours (a cold start shows its status)
+    int64_t now = 0;
+    g_screenLit = !screenClock(now) || g_schedule.screenOn(now);
+    if (!g_screenLit) ui::showCover(0x000000);
     lv_timer_handler();  // draw the first screen before the backlight comes on
-    board::backlightOn();
-    Serial.println("Display ready");
+    if (g_screenLit) board::backlightOn();
+    Serial.printf("Display ready, screen %s\n", g_screenLit ? "on" : "off (night)");
     board::touchInit();
 
     // Core 0 also runs Wi-Fi; the Arduino loop (LVGL) runs on core 1
@@ -232,7 +352,11 @@ void loop() {
 
     if (board::timeValid()) ui::tick(board::nowMs());
     checkTouch(now);
-
+    static uint32_t lastScreenCheck = 0;
+    if (now - lastScreenCheck >= 250) {
+        lastScreenCheck = now;
+        updateScreen();
+    }
 
     if (now - lastMemoryLog >= 60000) {
         lastMemoryLog = now;

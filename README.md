@@ -46,6 +46,13 @@ rows fit: by default 7 upcoming sailings plus the most recent departure. Each sa
 - **Double tap** anywhere on the screen to refresh right away. Double taps within 30 seconds of the
   last double-tap refresh are ignored (`CONFIG_TOUCH_REFRESH_COOLDOWN_MS`), and so is one during a
   refresh. Regular refreshes don't count toward the 30 seconds.
+- **Screen off at night:** from midnight to 6:00 AM Seattle time the backlight is off and the screen
+  is black (`CONFIG_SCREEN_OFF_*` / `CONFIG_SCREEN_ON_*` in `config.local.h`; set both to the same
+  time to keep it on). The data keeps refreshing. A double tap wakes the screen and refreshes; it
+  then stays on until the next midnight.
+- **Color flash:** a minute before the daily reboot the whole screen shows red, green, blue, white
+  and black for 3 seconds each, so the LCD doesn't hold the same picture for months. At 4:00 AM the
+  screen is dark, so this happens behind the dark backlight.
 
 ### Map
 
@@ -109,7 +116,10 @@ refresh.)
 while it sets its clock over the internet (SNTP), then loads the ferry data. It refreshes every 5
 minutes and a minute before each departure, as on the MagicMirror, and right away on a double tap
 (at most once every 30 seconds). It restarts itself once a day at
-4:00 AM Seattle time (`CONFIG_DAILY_REBOOT_HOUR` / `_MINUTE` in `config.local.h`). To connect, it scans and joins
+4:00 AM Seattle time (`CONFIG_DAILY_REBOOT_HOUR` / `_MINUTE` in `config.local.h`). If the screen is
+off for the night at that point, it stays off through the reboot, and a screen you woke stays on. (A
+power cut or the RESET button during the night instead shows the start-up screen until the clock is
+set, then turns the screen off.) To connect, it scans and joins
 the strongest of your one or two networks in range. If it can't, the screen says why under
 "Connecting to Wi-Fi…" (no saved network in range, password rejected, connection refused, or timed
 out) and it keeps trying every few seconds. If Wi-Fi drops, it scans again and reconnects by

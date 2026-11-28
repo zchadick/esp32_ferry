@@ -234,4 +234,24 @@ void setLoading(bool on) {
   showLoadingColor(on);
 }
 
+void showCover(int64_t color) {
+  static lv_obj_t* cover = nullptr;
+  static int64_t shown = -1;
+  if (color == shown) return;
+  shown = color;
+  if (cover == nullptr) {
+    cover = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(cover);
+    lv_obj_set_size(cover, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_bg_opa(cover, LV_OPA_COVER, 0);
+    lv_obj_clear_flag(cover, LV_OBJ_FLAG_CLICKABLE);
+  }
+  if (color < 0) {
+    lv_obj_add_flag(cover, LV_OBJ_FLAG_HIDDEN);
+    return;
+  }
+  lv_obj_set_style_bg_color(cover, lv_color_hex(static_cast<uint32_t>(color)), 0);
+  lv_obj_clear_flag(cover, LV_OBJ_FLAG_HIDDEN);
+}
+
 }  // namespace ui

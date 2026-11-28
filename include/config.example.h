@@ -37,6 +37,15 @@
 #define CONFIG_DAILY_REBOOT_HOUR   4
 #define CONFIG_DAILY_REBOOT_MINUTE 0
 
+// ---- Screen off at night ----
+// The backlight is off from OFF to ON, Seattle time (24-hour clock), with the screen black behind
+// it. A double tap wakes it (and refreshes) until the next OFF time. Set both times the same to
+// keep the screen on all the time. The default is midnight to 6:00 AM.
+#define CONFIG_SCREEN_OFF_HOUR   0
+#define CONFIG_SCREEN_OFF_MINUTE 0
+#define CONFIG_SCREEN_ON_HOUR    6
+#define CONFIG_SCREEN_ON_MINUTE  0
+
 // ---- Touchscreen (ESP32-S3-Touch-LCD-7 only) ----
 // A double tap refreshes the data. Double taps within this time (milliseconds) of the last
 // double-tap refresh are ignored; regular refreshes don't count toward it.
