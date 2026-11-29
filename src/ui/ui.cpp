@@ -154,7 +154,7 @@ void create() {
   // Clock and date, top right
   clockTime = makeLabel(screen, &font_clock, NORMAL);
   lv_label_set_recolor(clockTime, true);  // the colon blinks by turning background-colored
-  lv_obj_align(clockTime, LV_ALIGN_TOP_RIGHT, -12, 2);
+  lv_obj_align(clockTime, LV_ALIGN_TOP_RIGHT, -12, 14);
   clockDate = makeLabel(screen, &font_small, DIMMED);
   lv_obj_align(clockDate, LV_ALIGN_TOP_RIGHT, -12, 52);
 
