@@ -122,6 +122,33 @@ Every command runs from the repository root.
 The procedure was developed and checked on **macOS** (Intel). The Linux and Windows notes below
 follow the same tools' documentation but haven't been tried on this project yet.
 
+### The minimum, to build and flash
+
+If you only want to put the firmware on a board (for example, to change the Wi-Fi settings), this is
+all you need, on the computer the board is plugged into:
+
+1. **Python 3.10+** and **PlatformIO Core**. If `pio --version` already works on your computer, you
+   can use that `pio` in place of `.venv/bin/pio` in the commands below (6.2.0 is what was tested; if
+   the platform download fails, upgrade it or use the `.venv`). Otherwise:
+   `python3 -m venv .venv && .venv/bin/pip install platformio==6.2.0`.
+2. **The repo**, cloned with git or downloaded as a ZIP.
+3. **`include/config.local.h`**, copied from `include/config.example.h` with your Wi-Fi and WSDOT
+   values (step 4 of [One-time setup](#one-time-setup-on-a-new-computer)).
+4. **The board connected** (switch in UART1, data cable in the UART port; see
+   [First-time hardware setup](#first-time-hardware-setup-switch-and-cable)), then
+   `.venv/bin/pio run -e esp32s3 -t upload --upload-port <port>`.
+
+The first build downloads the board's platform and compiler (1–2 GB) into `.pio-core/` in the repo,
+even if PlatformIO, Arduino or ESP-IDF is already installed elsewhere. That keeps builds identical on
+every computer. Not needed for flashing: git, esptool, a C/C++ compiler for the computer (only for the
+unit tests), and Node.js (only for regenerating fonts or the map).
+
+The board doesn't keep settings separately: the firmware is one program, built from this code, the
+Arduino/ESP-IDF libraries and your `config.local.h`. So even a board flashed recently needs a new
+build to change its settings. What carries over between updates is on the computer: once it has
+built the firmware, the tools and the download in `.venv/` and `.pio-core/` stay, and updating is
+just editing `config.local.h` and running the upload command.
+
 ### What gets downloaded, from where, and which version
 
 Nothing below is committed to this repo. It all downloads onto your computer, into folders inside the
@@ -131,6 +158,7 @@ firmware that was tested here.
 | What | Version | Where it comes from | Where it ends up |
 |---|---|---|---|
 | Python | 3.10 or newer (developed with 3.14) | [python.org](https://www.python.org/downloads/) or your OS | system-wide (you install it) |
+| C/C++ compiler for your computer (only for the unit tests) | any recent clang or gcc | macOS: Xcode Command Line Tools (`xcode-select --install`); Linux: your package manager (`build-essential` or `gcc-c++`); Windows: MinGW-w64 (e.g. via MSYS2) | system-wide (you install it) |
 | PlatformIO Core (the build tool, `pio`) | 6.2.0 | PyPI package [`platformio`](https://pypi.org/project/platformio/) | `.venv/` |
 | esptool (talks to the chip; only needed for checks by hand) | 5.7.0 | PyPI package [`esptool`](https://pypi.org/project/esptool/) | `.venv/` |
 | ESP32 platform for PlatformIO (pioarduino) | 61.04.00 | <https://github.com/pioarduino/platform-espressif32/releases/download/61.04.00/platform-espressif32.zip> (set in `platformio.ini`) | `.pio-core/platforms/espressif32/` |
@@ -163,13 +191,18 @@ Then update the table above. Don't use the `stable` URL: it moves, so builds sto
 
 1. **Install Python 3.10+ and git** if they aren't already there. Check with `python3 --version`
    and `git --version`.
-2. **Fork and clone** the repo, then `cd` into it.
+   The unit tests (step 6) also need a C/C++ compiler for your computer (see the table above). The
+   firmware build doesn't: PlatformIO downloads its own compiler for the board. If you only want to
+   flash the board, you can skip the compiler and the unit tests.
+2. **Fork and clone** the repo, then `cd` into it. On **Windows**, clone to a short path such as
+   `C:\esp32_ferry`: the toolchain unpacks into `.pio-core/` inside the repo, and deep folder paths
+   can run into Windows' path-length limit.
 3. **Create the project's own Python environment** and install the tools into it. Nothing is
    installed system-wide:
    ```bash
    python3 -m venv .venv
    .venv/bin/pip install platformio==6.2.0
-   .venv/bin/pip install --only-binary=cryptography esptool==5.7.0
+   .venv/bin/pip install --only-binary=cryptography esptool==5.7.0   # optional: only for flash-id checks
    ```
    `--only-binary=cryptography` makes pip use a prebuilt `cryptography` wheel. Without it, on some
    Python and OS combinations pip tries to build it from source, which needs Rust and OpenSSL and
@@ -198,7 +231,7 @@ Then update the table above. Don't use the `stable` URL: it moves, so builds sto
    ```
 6. **Check that everything works without the board:**
    ```bash
-   .venv/bin/pio test -e native        # unit tests; all should pass
+   .venv/bin/pio test -e native        # unit tests; all should pass (needs the host compiler)
    .venv/bin/pio run -e esp32s3        # builds the firmware; ends with [SUCCESS]
    ```
 
@@ -290,7 +323,9 @@ for help.
 After changing the code or `include/config.local.h` (for example, a new Wi-Fi password):
 
 1. `git pull` (or merge from upstream) if you're picking up new code.
-2. `.venv/bin/pio test -e native` and check that all tests pass.
+2. `.venv/bin/pio test -e native` and check that all tests pass. If you changed only
+   `include/config.local.h`, or have no host compiler, you can skip this step: the tests don't
+   use the settings.
 3. Connect the board as above (UART port, switch in UART1).
 4. `.venv/bin/pio run -e esp32s3 -t upload --upload-port <port>`.
 5. Watch the log or the screen to confirm it started.

@@ -76,13 +76,20 @@ failed load keeps the previous data and is retried an hour later.
    ```bash
    python3 -m venv .venv
    .venv/bin/pip install platformio==6.2.0
-   .venv/bin/pip install --only-binary=cryptography esptool==5.7.0
+   .venv/bin/pip install --only-binary=cryptography esptool==5.7.0   # optional
    ```
 
    PlatformIO's toolchains and libraries download into `.pio-core/` in the project (see
    `platformio.ini`), not `~/.platformio`. esptool is only needed for checking the board connection
    by hand. `--only-binary=cryptography` stops pip trying to build `cryptography` from source, which
    needs Rust and OpenSSL. On Windows, use `.venv\Scripts\` in place of `.venv/bin/`.
+
+   If PlatformIO is already installed (`pio --version` works), you can use that `pio` instead. The
+   board's toolchain still downloads into `.pio-core/`. The unit tests also need a C/C++ compiler
+   for your computer (Xcode Command Line Tools on macOS, gcc on Linux, MinGW-w64 on Windows);
+   building and flashing the board doesn't. On Windows, clone the repo to a short path (such as
+   `C:\esp32_ferry`) to stay clear of the path-length limit. The bare minimum to build and flash is
+   listed in [CLAUDE.md](CLAUDE.md#the-minimum-to-build-and-flash).
 
 2. Copy `include/config.example.h` to `include/config.local.h` and fill in your Wi-Fi details,
    [WSDOT Traveler Information API](https://wsdot.wa.gov/traffic/api/) access code, and route.
@@ -93,7 +100,8 @@ failed load keeps the previous data and is retried an hour later.
 
 ## Tests
 
-The ferry logic is plain C++ with no hardware code, so its tests run on your computer:
+The ferry logic is plain C++ with no hardware code, so its tests run on your computer (this needs a
+C/C++ compiler for your computer; see Setup):
 
 ```bash
 .venv/bin/pio test -e native
@@ -174,7 +182,8 @@ free memory and the screen's frame rate. Include it when asking for help.
 
 To update later, after pulling new code or changing `include/config.local.h`: run the tests, connect
 the board as above, and run the upload command again. Settings are compiled in, so any change needs a
-reflash.
+reflash, even on a board flashed recently: the settings are part of the one firmware program. After
+a settings-only change, the tests can be skipped.
 
 ## Desktop simulator
 
