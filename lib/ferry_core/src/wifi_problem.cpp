@@ -1,6 +1,44 @@
 #include "wifi_problem.h"
 
+#include <algorithm>
+
 namespace ferry {
+
+namespace {
+
+// Named networks, each name once at its strongest, strongest first; hidden ones only counted
+std::vector<SeenNetwork> namedByStrength(const std::vector<SeenNetwork>& seen, size_t& hidden) {
+  hidden = 0;
+  std::vector<SeenNetwork> named;
+  for (const SeenNetwork& network : seen) {
+    if (network.name.empty()) {
+      hidden++;
+      continue;
+    }
+    auto same = std::find_if(named.begin(), named.end(),
+                             [&](const SeenNetwork& n) { return n.name == network.name; });
+    if (same == named.end()) {
+      named.push_back(network);
+    } else if (network.rssi > same->rssi) {
+      same->rssi = network.rssi;
+    }
+  }
+  std::stable_sort(named.begin(), named.end(),
+                   [](const SeenNetwork& a, const SeenNetwork& b) { return a.rssi > b.rssi; });
+  return named;
+}
+
+std::string quoted(const std::string& name) {
+  std::string out = "\"";
+  for (unsigned char c : name) out += (c >= 0x20 && c <= 0x7E) ? static_cast<char>(c) : '?';
+  return out + "\"";
+}
+
+std::string hiddenText(size_t hidden) {
+  return std::to_string(hidden) + (hidden == 1 ? " hidden network" : " hidden networks");
+}
+
+}  // namespace
 
 WifiProblem classifyWifiFailure(uint8_t disconnectReason) {
   switch (disconnectReason) {
@@ -49,6 +87,37 @@ std::string wifiProblemLogText(WifiProblem problem) {
       return "join timed out";
   }
   return "";
+}
+
+std::string seenNetworksScreenText(const std::vector<SeenNetwork>& seen, size_t maxShown) {
+  size_t hidden = 0;
+  const std::vector<SeenNetwork> named = namedByStrength(seen, hidden);
+  if (named.empty() && hidden == 0) return "The board sees no 2.4 GHz Wi-Fi networks.";
+  std::string text = "2.4 GHz networks the board sees: ";
+  const size_t shown = std::min(named.size(), maxShown);
+  for (size_t i = 0; i < shown; i++) text += (i ? ", " : "") + quoted(named[i].name);
+  std::vector<std::string> extras;
+  if (named.size() > shown) extras.push_back(std::to_string(named.size() - shown) + " more");
+  if (hidden) extras.push_back(hiddenText(hidden));
+  if (shown == 0) {
+    text += hiddenText(hidden);
+  } else if (!extras.empty()) {
+    text += ", and " + extras[0];
+    if (extras.size() > 1) text += " and " + extras[1];
+  }
+  return text + ".";
+}
+
+std::string seenNetworksLogText(const std::vector<SeenNetwork>& seen) {
+  size_t hidden = 0;
+  const std::vector<SeenNetwork> named = namedByStrength(seen, hidden);
+  std::string text = "networks seen:";
+  if (named.empty() && hidden == 0) return text + " none";
+  for (size_t i = 0; i < named.size(); i++) {
+    text += (i ? ", " : " ") + quoted(named[i].name) + " " + std::to_string(named[i].rssi) + " dBm";
+  }
+  if (hidden) text += std::string(named.empty() ? " " : ", ") + hiddenText(hidden);
+  return text;
 }
 
 }  // namespace ferry

@@ -92,7 +92,8 @@ void logLine(ferry::LogLevel level, const std::string& message) {
 constexpr uint32_t kWifiRetryMs = 5000;
 
 // One try to join Wi-Fi. Logs a failure when its kind changes, or once a minute while it lasts.
-ferry::WifiProblem tryWifi() {
+// When no saved network is in range, also returns the text listing the networks the scan saw.
+ferry::WifiProblem tryWifi(std::string& seenText) {
     static ferry::WifiProblem lastLogged = ferry::WifiProblem::None;
     static uint32_t lastLoggedAt = 0;
     const board::WifiAttempt attempt = board::wifiKeepConnected();
@@ -101,9 +102,13 @@ ferry::WifiProblem tryWifi() {
     } else if (attempt.problem != lastLogged || millis() - lastLoggedAt >= 60000) {
         logLine(ferry::LogLevel::Warn,
                 "Wi-Fi: " + ferry::wifiProblemLogText(attempt.problem) + " (" + attempt.detail + ")");
+        if (attempt.problem == ferry::WifiProblem::NoKnownNetwork) {
+            logLine(ferry::LogLevel::Warn, "Wi-Fi: " + ferry::seenNetworksLogText(attempt.seen));
+        }
         lastLogged = attempt.problem;
         lastLoggedAt = millis();
     }
+    seenText = attempt.problem == ferry::WifiProblem::NoKnownNetwork ? ferry::seenNetworksScreenText(attempt.seen) : "";
     return attempt.problem;
 }
 
@@ -113,10 +118,13 @@ void networkTask(void*) {
     logLine(ferry::LogLevel::Info, "connecting to Wi-Fi");
     board::wifiStart();
     for (;;) {
-        const ferry::WifiProblem problem = tryWifi();
+        std::string seenText;
+        const ferry::WifiProblem problem = tryWifi(seenText);
         if (problem == ferry::WifiProblem::None) break;
-        // Before the first data the screen has room to say why
-        postStatus("Connecting to Wi-Fi\xE2\x80\xA6\n\n" + ferry::wifiProblemScreenText(problem));
+        // Before the first data the screen has room to say why (and, with no saved network in
+        // range, which networks the board does see)
+        postStatus("Connecting to Wi-Fi\xE2\x80\xA6\n\n" + ferry::wifiProblemScreenText(problem) +
+                   (seenText.empty() ? "" : "\n\n" + seenText));
         vTaskDelay(pdMS_TO_TICKS(kWifiRetryMs));
     }
     logLine(ferry::LogLevel::Info, "Wi-Fi connected to " + board::wifiNetworkName());
@@ -167,7 +175,8 @@ void networkTask(void*) {
             static uint32_t lastTry = 0;
             if (lastTry == 0 || millis() - lastTry >= kWifiRetryMs) {
                 lastTry = millis();
-                tryWifi();
+                std::string seenText;  // only for the screen before the first data; the log has it
+                tryWifi(seenText);
             }
         }
         if (!wasConnected && board::wifiConnected()) {

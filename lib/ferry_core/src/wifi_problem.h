@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace ferry {
 
@@ -31,5 +32,21 @@ std::string wifiProblemScreenText(WifiProblem problem);
 
 // A few words for the serial log
 std::string wifiProblemLogText(WifiProblem problem);
+
+// A network found by a Wi-Fi scan. The board's radio is 2.4 GHz only, so 5 GHz networks never
+// appear. A hidden network has an empty name.
+struct SeenNetwork {
+  std::string name;
+  int rssi = 0;  // signal strength, dBm
+};
+
+// For the screen when no saved network is in range: the networks the scan did find, so a
+// misspelled name, a hidden network or a 5 GHz-only network can be told apart. Strongest first,
+// each name once and in quotes (so stray spaces show), at most `maxShown`, then how many more and
+// how many hidden. Bytes outside printable ASCII become '?' (the fonts have ASCII only).
+std::string seenNetworksScreenText(const std::vector<SeenNetwork>& seen, size_t maxShown = 10);
+
+// The same for the serial log: every network, with its signal strength
+std::string seenNetworksLogText(const std::vector<SeenNetwork>& seen);
 
 }  // namespace ferry

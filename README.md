@@ -130,7 +130,11 @@ power cut or the RESET button during the night instead shows the start-up screen
 set, then turns the screen off.) To connect, it scans and joins
 the strongest of your one or two networks in range. If it can't, the screen says why under
 "Connecting to Wi-Fi…" (no saved network in range, password rejected, connection refused, or timed
-out) and it keeps trying every few seconds. If Wi-Fi drops, it scans again and reconnects by
+out) and it keeps trying every few seconds. When no saved network is in range, it also lists the
+networks it does see, in quotes, strongest first. The board's Wi-Fi is 2.4 GHz only, so a network
+missing from that list is 5 GHz-only, hidden, or out of reach, and one listed with a different
+spelling needs its name corrected in `config.local.h`. The serial log lists them all with their
+signal strength. If Wi-Fi drops, it scans again and reconnects by
 itself (to either network), and keeps showing the last data in the meantime.
 
 ### What the build downloads
