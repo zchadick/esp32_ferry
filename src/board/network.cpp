@@ -94,6 +94,7 @@ WifiAttempt wifiKeepConnected() {
     std::vector<Candidate> candidates;
     const int found = WiFi.scanNetworks();
     for (int i = 0; i < found; i++) {
+        result.seen.push_back(ferry::SeenNetwork{WiFi.SSID(i).c_str(), WiFi.RSSI(i)});
         for (const KnownNetwork& known : kNetworks) {
             if (WiFi.SSID(i) != known.ssid) continue;
             Candidate c{&known, WiFi.RSSI(i), WiFi.channel(i), {}};

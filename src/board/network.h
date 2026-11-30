@@ -2,6 +2,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include "platform.h"
 #include "wifi_problem.h"
@@ -11,9 +12,11 @@ namespace board {
 // Set up Wi-Fi with the networks in config.local.h (one or two). Doesn't connect yet.
 void wifiStart();
 // The outcome of wifiKeepConnected(). `detail` is for the serial log only (network name, reason).
+// `seen` is every network the scan found (2.4 GHz only), when it scanned.
 struct WifiAttempt {
     ferry::WifiProblem problem = ferry::WifiProblem::None;
     std::string detail;
+    std::vector<ferry::SeenNetwork> seen;
 };
 
 // If not connected: scan, then try the configured networks in range, strongest first. Blocks for

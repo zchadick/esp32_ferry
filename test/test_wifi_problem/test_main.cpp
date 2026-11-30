@@ -50,6 +50,45 @@ void test_log_text() {
   TEST_ASSERT_EQUAL_STRING("password rejected", wifiProblemLogText(WifiProblem::PasswordRejected).c_str());
 }
 
+void test_seen_networks_strongest_first_each_once() {
+  const std::vector<SeenNetwork> seen = {
+      {"Cafe", -70}, {"Library Guest", -60}, {"Cafe", -50}, {"Lab", -80}};
+  TEST_ASSERT_EQUAL_STRING("2.4 GHz networks the board sees: \"Cafe\", \"Library Guest\", \"Lab\".",
+                           seenNetworksScreenText(seen).c_str());
+}
+
+void test_seen_networks_none() {
+  TEST_ASSERT_EQUAL_STRING("The board sees no 2.4 GHz Wi-Fi networks.", seenNetworksScreenText({}).c_str());
+  TEST_ASSERT_EQUAL_STRING("networks seen: none", seenNetworksLogText({}).c_str());
+}
+
+void test_seen_networks_more_and_hidden() {
+  const std::vector<SeenNetwork> seen = {{"A", -40}, {"", -45}, {"B", -50}, {"C", -60}, {"", -70}};
+  TEST_ASSERT_EQUAL_STRING("2.4 GHz networks the board sees: \"A\", \"B\", and 1 more and 2 hidden networks.",
+                           seenNetworksScreenText(seen, 2).c_str());
+  TEST_ASSERT_EQUAL_STRING("2.4 GHz networks the board sees: \"A\", \"B\", \"C\", and 2 hidden networks.",
+                           seenNetworksScreenText(seen).c_str());
+}
+
+void test_seen_networks_only_hidden() {
+  TEST_ASSERT_EQUAL_STRING("2.4 GHz networks the board sees: 1 hidden network.",
+                           seenNetworksScreenText({{"", -60}}).c_str());
+  TEST_ASSERT_EQUAL_STRING("networks seen: 1 hidden network", seenNetworksLogText({{"", -60}}).c_str());
+}
+
+void test_seen_networks_names_shown_exactly() {
+  // A trailing space stays visible inside the quotes; non-ASCII bytes (here "é") become '?'
+  const std::vector<SeenNetwork> seen = {{"Guest ", -60}, {"Caf\xC3\xA9", -70}};
+  TEST_ASSERT_EQUAL_STRING("2.4 GHz networks the board sees: \"Guest \", \"Caf??\".",
+                           seenNetworksScreenText(seen).c_str());
+}
+
+void test_seen_networks_log_lists_all_with_strength() {
+  const std::vector<SeenNetwork> seen = {{"B", -70}, {"A", -50}, {"", -80}};
+  TEST_ASSERT_EQUAL_STRING("networks seen: \"A\" -50 dBm, \"B\" -70 dBm, 1 hidden network",
+                           seenNetworksLogText(seen).c_str());
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_no_reason_means_the_join_timed_out);
@@ -58,5 +97,11 @@ int main(int, char**) {
   RUN_TEST(test_other_reasons_are_a_refusal);
   RUN_TEST(test_screen_text);
   RUN_TEST(test_log_text);
+  RUN_TEST(test_seen_networks_strongest_first_each_once);
+  RUN_TEST(test_seen_networks_none);
+  RUN_TEST(test_seen_networks_more_and_hidden);
+  RUN_TEST(test_seen_networks_only_hidden);
+  RUN_TEST(test_seen_networks_names_shown_exactly);
+  RUN_TEST(test_seen_networks_log_lists_all_with_strength);
   return UNITY_END();
 }

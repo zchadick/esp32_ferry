@@ -87,7 +87,9 @@ The board runs only what the ferry monitor needs, and sends as little off the de
   (the time and any wake), so after the 4:00 AM reboot it starts dark without waiting for SNTP.
 - `wifi_problem`: why joining Wi-Fi failed (`classifyWifiFailure`, from ESP-IDF's disconnect reason
   code) and the text for it. Before the first data, the board shows that text under "Connecting to
-  Wi-Fi…" and logs the reason; after that, the screen keeps the last data.
+  Wi-Fi…" and logs the reason; after that, the screen keeps the last data. With no saved network in
+  range, `seenNetworksScreenText` and `seenNetworksLogText` list the networks the scan did see (2.4 GHz
+  only), to tell a misspelled name from a hidden, 5 GHz-only or distant network.
 - `platform.h`: the injected `HttpGet`, `Clock` and `Logger`. The board, the simulator and the tests
   each supply their own. Keep hardware and network code out of `ferry_core`.
 
