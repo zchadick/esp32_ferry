@@ -25,6 +25,10 @@ void setLoading(bool loading);
 // Show a status line (e.g. "Connecting to Wi-Fi…") in place of the rows, before the first data arrives
 void showStatus(const std::string& text);
 
+// Show a line at the bottom right: on the footer's line while the footer is empty, else above it
+// (the board's MAC address while Wi-Fi has a problem). "" hides it.
+void showWifiNotice(const std::string& text);
+
 // Cover the whole screen with one color (0xRRGGBB), or remove the cover with a negative value.
 // Used for black while the screen is off at night and for the flash before the daily reboot; the
 // screen underneath keeps updating.

@@ -11,6 +11,13 @@
 #include "ferry_service.h"
 #include "screen_schedule.h"
 
+#if defined(CONFIG_WIFI_SSID) && !defined(CONFIG_WIFI_NETWORKS)
+#error "config.local.h: CONFIG_WIFI_SSID / CONFIG_WIFI_SSID_2 were replaced by the CONFIG_WIFI_NETWORKS list. See config.example.h."
+#endif
+#ifndef CONFIG_WIFI_NETWORKS
+#error "config.local.h: set CONFIG_WIFI_NETWORKS (see config.example.h)"
+#endif
+
 // Settings added after a config.local.h may have been made: defaults, so older files still build
 #ifndef CONFIG_DAILY_REBOOT_HOUR
 #define CONFIG_DAILY_REBOOT_HOUR 4

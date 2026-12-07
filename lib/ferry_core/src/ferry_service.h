@@ -36,6 +36,8 @@ struct FerryState {
   bool hasData = false;           // false until the first successful refresh
   bool lastRefreshFailed = false;  // true: the rows are from an earlier refresh (footer says so)
   std::string error;               // why the latest refresh failed
+  bool lastRefreshNoResponse = false;  // the latest refresh failed with no response at all (not even
+                                       // an HTTP error): the network itself may not reach the internet
   std::string departingTerminalName;
   std::string arrivingTerminalName;
   std::vector<SailingRow> sailings;
@@ -73,6 +75,7 @@ class FerryService {
   Timetable timetable_;
   FerryState state_;
   int64_t nextRefreshAt_ = 0;  // 0 = right away
+  bool noResponse_ = false;    // set by fetch() when a request got no response
   ReferenceData reference_;
   std::optional<int64_t> referenceLoadedAt_;
   std::optional<int64_t> referenceFailedAt_;

@@ -107,6 +107,7 @@ void test_failed_refresh_keeps_last_good_data() {
   TEST_ASSERT_TRUE(state.hasData);
   TEST_ASSERT_TRUE(state.lastRefreshFailed);
   TEST_ASSERT_EQUAL_STRING("HTTP 500 on schedule", state.error.c_str());
+  TEST_ASSERT_FALSE(state.lastRefreshNoResponse);
   TEST_ASSERT_EQUAL_size_t(1, state.sailings.size());
   TEST_ASSERT_EQUAL_INT64_MESSAGE(at(10, 0), state.lastUpdatedMs, "time of the rows shown, not of the failed refresh");
   TEST_ASSERT_EQUAL_size_t(1, m.log.error.size());
@@ -123,10 +124,12 @@ void test_unreachable_api_or_bad_json_is_a_failed_refresh() {
   m.runUntil(at(10, 0));
   TEST_ASSERT_FALSE(m.service.state().hasData);
   TEST_ASSERT_EQUAL_STRING("request failed on vessel locations", m.service.state().error.c_str());
+  TEST_ASSERT_TRUE(m.service.state().lastRefreshNoResponse);
 
   m.api.set("vessellocations", "[{\"VesselID\":");
   m.runUntil(at(10, 5));
   TEST_ASSERT_TRUE(m.service.state().lastRefreshFailed);
+  TEST_ASSERT_FALSE_MESSAGE(m.service.state().lastRefreshNoResponse, "a response came, just a bad one");
   TEST_ASSERT_NOT_NULL(strstr(m.service.state().error.c_str(), "invalid JSON"));
 }
 

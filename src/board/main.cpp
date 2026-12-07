@@ -41,6 +41,8 @@ struct Mailbox {
     SemaphoreHandle_t lock = nullptr;
     std::string status;
     bool statusChanged = false;
+    std::string wifiNotice;  // bottom right: the MAC address while Wi-Fi has a problem
+    bool wifiNoticeChanged = false;
     ferry::FerryState state;
     bool stateChanged = false;
     int64_t rebootAt = 0;    // set by the network task once the clock is set (for the flash)
@@ -75,6 +77,24 @@ void postStatus(const std::string& text) {
     xSemaphoreGive(g_mail.lock);
 }
 
+// Show or hide the board's MAC address at the bottom right (a network's owner may need it to let
+// the board in). Network task only.
+void showMacAddress(bool show) {
+    static bool shown = false;
+    if (show == shown) return;
+    shown = show;
+    std::string text;
+    if (show) {
+        uint8_t mac[6] = {};
+        board::wifiMacAddress(mac);
+        text = ferry::macAddressScreenText(mac);
+    }
+    xSemaphoreTake(g_mail.lock, portMAX_DELAY);
+    g_mail.wifiNotice = text;
+    g_mail.wifiNoticeChanged = true;
+    xSemaphoreGive(g_mail.lock);
+}
+
 void postState(const ferry::FerryState& state) {
     xSemaphoreTake(g_mail.lock, portMAX_DELAY);
     g_mail.state = state;
@@ -91,15 +111,23 @@ void logLine(ferry::LogLevel level, const std::string& message) {
 // Time between tries to join Wi-Fi while not connected
 constexpr uint32_t kWifiRetryMs = 5000;
 
-// One try to join Wi-Fi. Logs a failure when its kind changes, or once a minute while it lasts.
-// When no saved network is in range, also returns the text listing the networks the scan saw.
-ferry::WifiProblem tryWifi(std::string& seenText) {
+// Without time from SNTP this long after joining, the network probably doesn't reach the internet
+constexpr uint32_t kNoInternetAfterMs = 30000;
+
+// One try to join Wi-Fi. Logs a failure when its kind changes, or once a minute while it lasts, and
+// shows the MAC address while it fails. Returns the text for the screen: "" once connected; with no
+// saved network in range, the saved names and the networks the scan saw; otherwise, each saved
+// network in range that couldn't be joined, and why.
+std::string tryWifi() {
     static ferry::WifiProblem lastLogged = ferry::WifiProblem::None;
     static uint32_t lastLoggedAt = 0;
     const board::WifiAttempt attempt = board::wifiKeepConnected();
+    showMacAddress(attempt.problem != ferry::WifiProblem::None);
     if (attempt.problem == ferry::WifiProblem::None) {
         lastLogged = ferry::WifiProblem::None;
-    } else if (attempt.problem != lastLogged || millis() - lastLoggedAt >= 60000) {
+        return "";
+    }
+    if (attempt.problem != lastLogged || millis() - lastLoggedAt >= 60000) {
         logLine(ferry::LogLevel::Warn,
                 "Wi-Fi: " + ferry::wifiProblemLogText(attempt.problem) + " (" + attempt.detail + ")");
         if (attempt.problem == ferry::WifiProblem::NoKnownNetwork) {
@@ -108,8 +136,8 @@ ferry::WifiProblem tryWifi(std::string& seenText) {
         lastLogged = attempt.problem;
         lastLoggedAt = millis();
     }
-    seenText = attempt.problem == ferry::WifiProblem::NoKnownNetwork ? ferry::seenNetworksScreenText(attempt.seen) : "";
-    return attempt.problem;
+    return attempt.failures.empty() ? ferry::noSavedNetworkScreenText(board::wifiSavedNames(), attempt.seen)
+                                    : ferry::joinFailuresScreenText(attempt.failures);
 }
 
 // Wi-Fi, clock, then refreshes forever
@@ -118,20 +146,30 @@ void networkTask(void*) {
     logLine(ferry::LogLevel::Info, "connecting to Wi-Fi");
     board::wifiStart();
     for (;;) {
-        std::string seenText;
-        const ferry::WifiProblem problem = tryWifi(seenText);
-        if (problem == ferry::WifiProblem::None) break;
-        // Before the first data the screen has room to say why (and, with no saved network in
-        // range, which networks the board does see)
-        postStatus("Connecting to Wi-Fi\xE2\x80\xA6\n\n" + ferry::wifiProblemScreenText(problem) +
-                   (seenText.empty() ? "" : "\n\n" + seenText));
+        // Before the first data the screen has room to say why
+        const std::string problemText = tryWifi();
+        if (problemText.empty()) break;
+        postStatus("Connecting to Wi-Fi\xE2\x80\xA6\n\n" + problemText);
         vTaskDelay(pdMS_TO_TICKS(kWifiRetryMs));
     }
     logLine(ferry::LogLevel::Info, "Wi-Fi connected to " + board::wifiNetworkName());
 
     postStatus("Waiting for time\xE2\x80\xA6");
     board::timeStart();
-    while (!board::timeValid()) vTaskDelay(pdMS_TO_TICKS(250));
+    // A guest network's sign-in page lets the board join but blocks everything else, SNTP included
+    const uint32_t waitStarted = millis();
+    bool noInternetShown = false;
+    while (!board::timeValid()) {
+        if (!noInternetShown && millis() - waitStarted >= kNoInternetAfterMs) {
+            noInternetShown = true;
+            logLine(ferry::LogLevel::Warn, "no time from SNTP after " + std::to_string(kNoInternetAfterMs / 1000) +
+                                               " s: the network may not reach the internet (sign-in page?)");
+            postStatus("Waiting for time\xE2\x80\xA6\n\n" + ferry::noInternetScreenText(board::wifiNetworkName()));
+            showMacAddress(true);
+        }
+        vTaskDelay(pdMS_TO_TICKS(250));
+    }
+    showMacAddress(false);
     logLine(ferry::LogLevel::Info, "clock set");
     postStatus("Loading ferry schedule\xE2\x80\xA6");
 
@@ -175,8 +213,7 @@ void networkTask(void*) {
             static uint32_t lastTry = 0;
             if (lastTry == 0 || millis() - lastTry >= kWifiRetryMs) {
                 lastTry = millis();
-                std::string seenText;  // only for the screen before the first data; the log has it
-                tryWifi(seenText);
+                tryWifi();  // the screen keeps the data; the log has the details, the corner the MAC address
             }
         }
         if (!wasConnected && board::wifiConnected()) {
@@ -194,7 +231,15 @@ void networkTask(void*) {
             logLine(s.lastRefreshFailed ? ferry::LogLevel::Warn : ferry::LogLevel::Info,
                     "refresh took " + std::to_string((millis() - started) / 1000) + " s, " + std::to_string(s.sailings.size()) +
                         " rows" + (s.lastRefreshFailed ? ", failed: " + s.error : ""));
-            postState(s);
+            if (!s.hasData && s.lastRefreshNoResponse && board::wifiConnected()) {
+                // Joined, clock set, but no response at all: likely a sign-in page that let SNTP through
+                postStatus("Couldn't load the ferry schedule (" + s.error + ").\n\n" +
+                           ferry::noInternetScreenText(board::wifiNetworkName()));
+                showMacAddress(true);
+            } else {
+                postState(s);
+                if (board::wifiConnected()) showMacAddress(false);
+            }
         }
         // Wait a second, or less if a double tap asks for a refresh
         ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1000));
@@ -352,6 +397,10 @@ void loop() {
     if (g_mail.statusChanged) {
         g_mail.statusChanged = false;
         ui::showStatus(g_mail.status);
+    }
+    if (g_mail.wifiNoticeChanged) {
+        g_mail.wifiNoticeChanged = false;
+        ui::showWifiNotice(g_mail.wifiNotice);
     }
     if (g_mail.stateChanged) {
         g_mail.stateChanged = false;

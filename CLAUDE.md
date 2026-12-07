@@ -86,10 +86,15 @@ The board runs only what the ferry monitor needs, and sends as little off the de
   covers the screen in black (`ui::showCover`). Before `ESP.restart()` it leaves a note in RTC memory
   (the time and any wake), so after the 4:00 AM reboot it starts dark without waiting for SNTP.
 - `wifi_problem`: why joining Wi-Fi failed (`classifyWifiFailure`, from ESP-IDF's disconnect reason
-  code) and the text for it. Before the first data, the board shows that text under "Connecting to
-  Wi-Fi…" and logs the reason; after that, the screen keeps the last data. With no saved network in
-  range, `seenNetworksScreenText` and `seenNetworksLogText` list the networks the scan did see (2.4 GHz
-  only), to tell a misspelled name from a hidden, 5 GHz-only or distant network.
+  code) and the screen text for it. Before the first data, the board shows that text under
+  "Connecting to Wi-Fi…" and logs the reason; after that, the screen keeps the last data. With no
+  saved network in range, `noSavedNetworkScreenText` names the saved networks and lists the ones the
+  scan did see (`seenNetworksScreenText`, 2.4 GHz only; `seenNetworksLogText` for the log), to tell a
+  misspelled name from a hidden, 5 GHz-only or distant network. `joinFailuresScreenText` names each
+  saved network in range that couldn't be joined (up to three) and why. `noInternetScreenText` is for
+  a network joined without internet (likely a sign-in page): the board shows it when SNTP hasn't set
+  the clock 30 s after joining, or the first refresh got no response (`FerryState::lastRefreshNoResponse`).
+  While Wi-Fi has a problem, `macAddressScreenText` goes at the bottom right (`ui::showWifiNotice`).
 - `platform.h`: the injected `HttpGet`, `Clock` and `Logger`. The board, the simulator and the tests
   each supply their own. Keep hardware and network code out of `ferry_core`.
 
@@ -216,11 +221,12 @@ Then update the table above. Don't use the `stable` URL: it moves, so builds sto
    cp include/config.example.h include/config.local.h
    ```
    Then edit `include/config.local.h`:
-   - `CONFIG_WIFI_SSID`, `CONFIG_WIFI_PASSWORD`: your 2.4 GHz Wi-Fi network (the ESP32-S3 has no 5 GHz).
-   - `CONFIG_WIFI_SSID_2`, `CONFIG_WIFI_PASSWORD_2`: an optional second network, for a board that moves
-     between two places. Leave the placeholders if there's only one. The board scans and joins the
-     strongest known network in range (trying the other if that fails), at start-up and again after
-     a drop.
+   - `CONFIG_WIFI_NETWORKS`: your 2.4 GHz Wi-Fi networks (the ESP32-S3 has no 5 GHz), as a list of
+     `{"name", "password"}` pairs: one, or several for a board that moves between places. Use `""` as
+     the password for an open network, and keep the backslash at the end of each line. The board
+     scans and joins the strongest saved network in range (trying the next if that fails), at
+     start-up and again after a drop. A `config.local.h` still using the older `CONFIG_WIFI_SSID` /
+     `CONFIG_WIFI_SSID_2` settings stops the build with a message to convert it.
    - `CONFIG_WSDOT_API_KEY`: a free WSDOT access code from <https://wsdot.wa.gov/traffic/api/>.
    - The route and display settings can stay at their defaults.
 
@@ -383,7 +389,8 @@ build downloads everything again.
   yellow while loading (`ui::setLoading`; the board keeps it yellow for at least 2 s), and the footer
   reports a failed update. MMM-WaStateFerry pulses the icon, but on the board a continuous animation
   during a refresh made the whole screen jitter. Before the first data, `ui::showStatus` shows
-  "Connecting to Wi-Fi…" (with the reason, if a join failed) and "Waiting for time…".
+  "Connecting to Wi-Fi…" (with the reason, if a join failed) and "Waiting for time…". While Wi-Fi has a
+  problem, the board's MAC address is shown at the bottom right.
 - The current Seattle time and date are shown at the top right (`ui::tick`); the colon blinks once a
   second.
 - The sailing rows show the vessel's three-letter abbreviation (from vesselbasics, looked up by name;

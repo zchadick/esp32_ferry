@@ -56,21 +56,66 @@ WifiProblem classifyWifiFailure(uint8_t disconnectReason) {
   }
 }
 
-std::string wifiProblemScreenText(WifiProblem problem) {
-  switch (problem) {
-    case WifiProblem::None:
-      return "";
-    case WifiProblem::NoKnownNetwork:
-      return "No saved Wi-Fi network in range. Trying again\xE2\x80\xA6";
-    case WifiProblem::PasswordRejected:
-      return "Found a saved Wi-Fi network, but it rejected the password. Check the password in "
-             "config.local.h. Trying again\xE2\x80\xA6";
-    case WifiProblem::Refused:
-      return "Found a saved Wi-Fi network, but it refused the connection. Trying again\xE2\x80\xA6";
-    case WifiProblem::NoAnswer:
-      return "Found a saved Wi-Fi network, but joining it timed out. Trying again\xE2\x80\xA6";
+const char* const kTryingAgain = "Trying again\xE2\x80\xA6";
+
+std::string noSavedNetworkScreenText(const std::vector<std::string>& saved, const std::vector<SeenNetwork>& seen,
+                                     size_t maxShown) {
+  std::string text = std::string("No saved Wi-Fi network in range. ") + kTryingAgain + "\n\nSaved networks: ";
+  for (size_t i = 0; i < saved.size(); i++) text += (i ? ", " : "") + quoted(saved[i]);
+  return text + ".\n\n" + seenNetworksScreenText(seen, maxShown);
+}
+
+std::string joinFailuresScreenText(const std::vector<JoinFailure>& failures, size_t maxShown) {
+  std::string text;
+  for (size_t i = 0; i < failures.size() && i < maxShown; i++) {
+    const JoinFailure& f = failures[i];
+    if (!text.empty()) text += "\n\n";
+    text += "Couldn't join " + quoted(f.name) + ": ";
+    switch (f.problem) {
+      case WifiProblem::PasswordRejected:
+        text += "it rejected the password. Check this network's password in config.local.h.";
+        break;
+      case WifiProblem::Refused:
+        text += "it refused the connection. It may be full, or let in only devices it knows (see the MAC "
+                "address below).";
+        break;
+      case WifiProblem::NoAnswer:
+        text += "it didn't answer within 10 seconds. The signal may be too weak; try moving the board "
+                "closer to the router.";
+        break;
+      case WifiProblem::NoKnownNetwork:
+        text += "it went out of range while joining.";
+        break;
+      case WifiProblem::None:
+        text += "unknown problem.";
+        break;
+    }
   }
-  return "";
+  if (failures.size() > maxShown) {
+    const size_t more = failures.size() - maxShown;
+    text += "\n\nAnd " + std::to_string(more) + (more == 1 ? " more saved network" : " more saved networks") +
+            " couldn't be joined (see the serial log).";
+  }
+  return text + (text.empty() ? "" : "\n\n") + kTryingAgain;
+}
+
+std::string noInternetScreenText(const std::string& network) {
+  return "Joined " + quoted(network) +
+         ", but can't reach the internet through it. If it's a guest network with a sign-in or welcome page, "
+         "the board can't open that page: ask the network's owner to let this board in by its MAC address "
+         "(below), or use another network. " +
+         kTryingAgain;
+}
+
+std::string macAddressScreenText(const uint8_t mac[6]) {
+  static const char* hex = "0123456789ABCDEF";
+  std::string text = "Wi-Fi MAC address: ";
+  for (int i = 0; i < 6; i++) {
+    if (i) text += ':';
+    text += hex[mac[i] >> 4];
+    text += hex[mac[i] & 0xF];
+  }
+  return text;
 }
 
 std::string wifiProblemLogText(WifiProblem problem) {
