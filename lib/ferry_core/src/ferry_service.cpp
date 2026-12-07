@@ -21,6 +21,7 @@ bool FerryService::fetch(const std::string& url, const char* name, std::string& 
   HttpResponse res = http_(url);
   if (!res.reached) {
     error = std::string("request failed on ") + name;
+    noResponse_ = true;
     return false;
   }
   if (!res.ok()) {
@@ -42,6 +43,7 @@ void FerryService::refresh() {
   const std::string spaceUrl = std::string(API) + "/terminals/rest/terminalsailingspace/" + dep + key;
 
   std::string error, scheduleText, vesselsText, spaceText;
+  noResponse_ = false;
   Schedule schedule;
   std::vector<VesselLocation> vessels;
   bool ok = fetch(scheduleUrl, "schedule", scheduleText, error) && fetch(vesselsUrl, "vessel locations", vesselsText, error) &&
@@ -51,6 +53,7 @@ void FerryService::refresh() {
     log_(LogLevel::Error, error);
     state_.lastRefreshFailed = true;
     state_.error = error;
+    state_.lastRefreshNoResponse = noResponse_;
     planNextRefresh();
     return;
   }
@@ -89,6 +92,7 @@ void FerryService::refresh() {
 
   state_.hasData = true;
   state_.lastRefreshFailed = false;
+  state_.lastRefreshNoResponse = false;
   state_.error.clear();
   state_.departingTerminalName = built.departingTerminalName;
   state_.arrivingTerminalName = built.arrivingTerminalName;

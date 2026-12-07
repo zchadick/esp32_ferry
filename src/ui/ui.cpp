@@ -70,6 +70,7 @@ lv_obj_t* titleIcon = nullptr;
 lv_obj_t* title = nullptr;
 lv_obj_t* message = nullptr;
 lv_obj_t* footer = nullptr;
+lv_obj_t* wifiNotice = nullptr;  // the board's MAC address while Wi-Fi has a problem
 std::vector<RowWidgets> rows;
 int64_t shownMinute = -1;
 int64_t shownSecond = -1;
@@ -133,6 +134,13 @@ void showRow(RowWidgets& r, const ferry::RowView& view, int fadePercent) {
   lv_obj_clear_flag(r.container, LV_OBJ_FLAG_HIDDEN);
 }
 
+// The Wi-Fi notice sits on the footer's line while the footer is empty (before the first data), else
+// just above it. Called again whenever either text changes, so it stays right-aligned.
+void placeWifiNotice() {
+  const bool footerEmpty = lv_label_get_text(footer)[0] == '\0';
+  lv_obj_align(wifiNotice, LV_ALIGN_BOTTOM_RIGHT, -12, footerEmpty ? -8 : -32);
+}
+
 void showMessage(const std::string& text) {
   lv_label_set_text(message, text.c_str());
   lv_obj_clear_flag(message, LV_OBJ_FLAG_HIDDEN);
@@ -179,6 +187,13 @@ void create() {
 
   footer = makeLabel(screen, &font_small, DIMMED);
   lv_obj_align(footer, LV_ALIGN_BOTTOM_RIGHT, -12, -8);
+
+  // On a black background: with data, it covers the end of the faded 8th row
+  wifiNotice = makeLabel(screen, &font_small, NORMAL);
+  lv_obj_set_style_bg_color(wifiNotice, BACKGROUND, 0);
+  lv_obj_set_style_bg_opa(wifiNotice, LV_OPA_COVER, 0);
+  lv_obj_set_style_pad_left(wifiNotice, 8, 0);
+  placeWifiNotice();
 }
 
 void tick(int64_t now) {
@@ -208,6 +223,7 @@ void show(const ferry::FerryState& state, int64_t now) {
     lv_label_set_text(title, "");
     lv_obj_add_flag(titleIcon, LV_OBJ_FLAG_HIDDEN);
     lv_label_set_text(footer, "");
+    placeWifiNotice();
     showMessage(state.lastRefreshFailed ? "Error: " + state.error : "Loading ferry schedule\xE2\x80\xA6");
     return;
   }
@@ -224,9 +240,15 @@ void show(const ferry::FerryState& state, int64_t now) {
   std::string updated = "last updated on " + ferry::formatLastUpdated(state.lastUpdatedMs);
   if (state.lastRefreshFailed) updated += " (latest update failed)";
   lv_label_set_text(footer, updated.c_str());
+  placeWifiNotice();
 }
 
 void showStatus(const std::string& text) { showMessage(text); }
+
+void showWifiNotice(const std::string& text) {
+  lv_label_set_text(wifiNotice, text.c_str());
+  placeWifiNotice();
+}
 
 void setLoading(bool on) {
   if (on == loading) return;

@@ -10,7 +10,7 @@ namespace ferry {
 
 enum class WifiProblem {
   None,              // connected
-  NoKnownNetwork,    // neither configured network is in range
+  NoKnownNetwork,    // no saved network is in range
   PasswordRejected,  // a configured network is in range, but the password failed
   Refused,           // a configured network is in range, but it turned the board away for another reason
   NoAnswer,          // a configured network is in range, but joining it timed out (no reason given)
@@ -26,10 +26,6 @@ constexpr uint8_t WIFI_REASON_CODE_HANDSHAKE_TIMEOUT = 204;
 // The problem for a failed join, from the last disconnect reason seen during it (0: none seen)
 WifiProblem classifyWifiFailure(uint8_t disconnectReason);
 
-// One or two sentences for the screen, below "Connecting to Wi-Fi…". Plain ASCII (the fonts
-// have ASCII and the ellipsis only), and no network names.
-std::string wifiProblemScreenText(WifiProblem problem);
-
 // A few words for the serial log
 std::string wifiProblemLogText(WifiProblem problem);
 
@@ -39,6 +35,30 @@ struct SeenNetwork {
   std::string name;
   int rssi = 0;  // signal strength, dBm
 };
+
+// A saved network that was in range but couldn't be joined
+struct JoinFailure {
+  std::string name;
+  WifiProblem problem = WifiProblem::NoAnswer;
+};
+
+// The text below "Connecting to Wi-Fi…" when no saved network is in range: says so, names the saved
+// networks, then lists what the scan did find (seenNetworksScreenText). Plain ASCII (the fonts have
+// ASCII and the ellipsis only); names are in quotes, as in seenNetworksScreenText.
+std::string noSavedNetworkScreenText(const std::vector<std::string>& saved, const std::vector<SeenNetwork>& seen,
+                                     size_t maxShown = 10);
+
+// The text when saved networks were in range but none could be joined: one paragraph per network
+// (strongest first, at most `maxShown`, then how many more), naming it, with what to do about it
+std::string joinFailuresScreenText(const std::vector<JoinFailure>& failures, size_t maxShown = 3);
+
+// The text when the board joined `network` but nothing gets through to the internet (no time from
+// the time servers, or no response from WSDOT). Usually a guest network's sign-in page.
+std::string noInternetScreenText(const std::string& network);
+
+// "Wi-Fi MAC address: 02:00:5E:AB:CD:0F", for the screen's bottom right while Wi-Fi has a problem
+// (a network's owner may need it to let the board in)
+std::string macAddressScreenText(const uint8_t mac[6]);
 
 // For the screen when no saved network is in range: the networks the scan did find, so a
 // misspelled name, a hidden network or a 5 GHz-only network can be told apart. Strongest first,

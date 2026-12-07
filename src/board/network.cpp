@@ -24,14 +24,9 @@ constexpr time_t kValidAfter = 1704067200;
 // The networks in config.local.h
 struct KnownNetwork {
     const char* ssid;
-    const char* password;
+    const char* password;  // "" for an open network
 };
-constexpr KnownNetwork kNetworks[] = {
-    {CONFIG_WIFI_SSID, CONFIG_WIFI_PASSWORD},
-#ifdef CONFIG_WIFI_SSID_2
-    {CONFIG_WIFI_SSID_2, CONFIG_WIFI_PASSWORD_2},
-#endif
-};
+constexpr KnownNetwork kNetworks[] = CONFIG_WIFI_NETWORKS;
 
 // Time allowed to join a network once the scan has found it
 constexpr uint32_t kJoinTimeoutMs = 10000;
@@ -110,8 +105,11 @@ WifiAttempt wifiKeepConnected() {
         return result;
     }
 
-    // Try each in turn; report the first failure (the strongest network's)
+    // Try each in turn (the strongest access point of each network only); `problem` is the first failure's
     for (const Candidate& c : candidates) {
+        const bool tried = std::any_of(result.failures.begin(), result.failures.end(),
+                                       [&](const ferry::JoinFailure& f) { return f.name == c.network->ssid; });
+        if (tried) continue;
         g_disconnectReason = 0;
         WiFi.begin(c.network->ssid, c.network->password, c.channel, c.bssid);
         const uint32_t started = millis();
@@ -119,11 +117,11 @@ WifiAttempt wifiKeepConnected() {
         if (wifiConnected()) return WifiAttempt{};
         const uint8_t reason = g_disconnectReason;
         WiFi.disconnect();
-        if (result.problem == ferry::WifiProblem::None) {
-            result.problem = ferry::classifyWifiFailure(reason);
-            result.detail = std::string(c.network->ssid) + ", " +
-                            (reason ? WiFi.STA.disconnectReasonName(static_cast<wifi_err_reason_t>(reason)) : "no reason given");
-        }
+        const ferry::WifiProblem problem = ferry::classifyWifiFailure(reason);
+        if (result.problem == ferry::WifiProblem::None) result.problem = problem;
+        result.failures.push_back(ferry::JoinFailure{c.network->ssid, problem});
+        result.detail += std::string(result.detail.empty() ? "" : "; ") + c.network->ssid + ": " +
+                         (reason ? WiFi.STA.disconnectReasonName(static_cast<wifi_err_reason_t>(reason)) : "no reason given");
     }
     return result;
 }
@@ -131,6 +129,14 @@ WifiAttempt wifiKeepConnected() {
 bool wifiConnected() { return WiFi.status() == WL_CONNECTED; }
 
 std::string wifiNetworkName() { return WiFi.SSID().c_str(); }
+
+std::vector<std::string> wifiSavedNames() {
+    std::vector<std::string> names;
+    for (const KnownNetwork& known : kNetworks) names.push_back(known.ssid);
+    return names;
+}
+
+void wifiMacAddress(uint8_t mac[6]) { WiFi.macAddress(mac); }
 
 void timeStart() { configTime(0, 0, "pool.ntp.org", "time.google.com", "time.nist.gov"); }
 

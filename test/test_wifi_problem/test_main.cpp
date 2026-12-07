@@ -30,19 +30,69 @@ void test_other_reasons_are_a_refusal() {
   TEST_ASSERT_EQUAL(static_cast<int>(WifiProblem::Refused), static_cast<int>(classifyWifiFailure(203))); // association failed
 }
 
-void test_screen_text() {
-  TEST_ASSERT_EQUAL_STRING("", wifiProblemScreenText(WifiProblem::None).c_str());
-  for (WifiProblem p : {WifiProblem::NoKnownNetwork, WifiProblem::PasswordRejected, WifiProblem::Refused,
-                        WifiProblem::NoAnswer}) {
-    const std::string text = wifiProblemScreenText(p);
-    TEST_ASSERT_FALSE(text.empty());
-    // Only ASCII and the ellipsis, which the fonts have
-    const std::string ellipsis = "\xE2\x80\xA6";
-    std::string rest = text;
-    for (size_t at; (at = rest.find(ellipsis)) != std::string::npos;) rest.erase(at, ellipsis.size());
-    for (unsigned char c : rest) TEST_ASSERT_TRUE(c >= 0x20 && c <= 0x7E);
+// Only ASCII and the ellipsis, which the fonts have (newlines separate paragraphs)
+void assertScreenSafe(const std::string& text) {
+  const std::string ellipsis = "\xE2\x80\xA6";
+  std::string rest = text;
+  for (size_t at; (at = rest.find(ellipsis)) != std::string::npos;) rest.erase(at, ellipsis.size());
+  for (unsigned char c : rest) TEST_ASSERT_TRUE(c == '\n' || (c >= 0x20 && c <= 0x7E));
+}
+
+void test_no_saved_network_names_saved_and_seen() {
+  const std::string text = noSavedNetworkScreenText({"Home", "Library Guest"}, {{"Library-Guest", -55}, {"Cafe", -70}});
+  TEST_ASSERT_EQUAL_STRING(
+      "No saved Wi-Fi network in range. Trying again\xE2\x80\xA6\n\n"
+      "Saved networks: \"Home\", \"Library Guest\".\n\n"
+      "2.4 GHz networks the board sees: \"Library-Guest\", \"Cafe\".",
+      text.c_str());
+  assertScreenSafe(text);
+}
+
+void test_join_failure_names_the_network() {
+  TEST_ASSERT_EQUAL_STRING(
+      "Couldn't join \"Library Guest\": it rejected the password. Check this network's password in "
+      "config.local.h.\n\nTrying again\xE2\x80\xA6",
+      joinFailuresScreenText({{"Library Guest", WifiProblem::PasswordRejected}}).c_str());
+}
+
+void test_join_failures_one_paragraph_per_network() {
+  const std::string text = joinFailuresScreenText({{"Home", WifiProblem::NoAnswer}, {"Lab", WifiProblem::Refused}});
+  const size_t home = text.find("Couldn't join \"Home\": it didn't answer");
+  const size_t lab = text.find("\n\nCouldn't join \"Lab\": it refused the connection");
+  TEST_ASSERT_NOT_EQUAL(std::string::npos, home);
+  TEST_ASSERT_NOT_EQUAL(std::string::npos, lab);
+  TEST_ASSERT_TRUE(home < lab);
+  TEST_ASSERT_NOT_EQUAL(std::string::npos, text.find("MAC address"));
+  assertScreenSafe(text);
+  for (WifiProblem p : {WifiProblem::None, WifiProblem::NoKnownNetwork, WifiProblem::PasswordRejected,
+                        WifiProblem::Refused, WifiProblem::NoAnswer}) {
+    assertScreenSafe(joinFailuresScreenText({{"X", p}}));
   }
-  TEST_ASSERT_NOT_EQUAL(std::string::npos, wifiProblemScreenText(WifiProblem::PasswordRejected).find("password"));
+}
+
+void test_join_failures_at_most_three_then_how_many_more() {
+  const std::vector<JoinFailure> failures = {{"A", WifiProblem::NoAnswer}, {"B", WifiProblem::NoAnswer},
+                                             {"C", WifiProblem::NoAnswer}, {"D", WifiProblem::NoAnswer},
+                                             {"E", WifiProblem::NoAnswer}};
+  const std::string text = joinFailuresScreenText(failures);
+  TEST_ASSERT_NOT_EQUAL(std::string::npos, text.find("\"C\""));
+  TEST_ASSERT_EQUAL(std::string::npos, text.find("\"D\""));
+  TEST_ASSERT_NOT_EQUAL(std::string::npos,
+                        text.find("\n\nAnd 2 more saved networks couldn't be joined (see the serial log).\n\nTrying again"));
+  TEST_ASSERT_NOT_EQUAL(std::string::npos, joinFailuresScreenText(failures, 4).find("And 1 more saved network couldn't"));
+}
+
+void test_no_internet_mentions_sign_in_page_and_mac() {
+  const std::string text = noInternetScreenText("Library Guest");
+  TEST_ASSERT_EQUAL(0, text.find("Joined \"Library Guest\", but can't reach the internet"));
+  TEST_ASSERT_NOT_EQUAL(std::string::npos, text.find("sign-in"));
+  TEST_ASSERT_NOT_EQUAL(std::string::npos, text.find("MAC address"));
+  assertScreenSafe(text);
+}
+
+void test_mac_address_text() {
+  const uint8_t mac[6] = {0x02, 0x00, 0x5e, 0xab, 0xcd, 0x0f};
+  TEST_ASSERT_EQUAL_STRING("Wi-Fi MAC address: 02:00:5E:AB:CD:0F", macAddressScreenText(mac).c_str());
 }
 
 void test_log_text() {
@@ -95,7 +145,12 @@ int main(int, char**) {
   RUN_TEST(test_password_failures);
   RUN_TEST(test_network_gone_before_the_join);
   RUN_TEST(test_other_reasons_are_a_refusal);
-  RUN_TEST(test_screen_text);
+  RUN_TEST(test_no_saved_network_names_saved_and_seen);
+  RUN_TEST(test_join_failure_names_the_network);
+  RUN_TEST(test_join_failures_one_paragraph_per_network);
+  RUN_TEST(test_join_failures_at_most_three_then_how_many_more);
+  RUN_TEST(test_no_internet_mentions_sign_in_page_and_mac);
+  RUN_TEST(test_mac_address_text);
   RUN_TEST(test_log_text);
   RUN_TEST(test_seen_networks_strongest_first_each_once);
   RUN_TEST(test_seen_networks_none);

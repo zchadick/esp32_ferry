@@ -3,13 +3,14 @@
 #pragma once
 
 // ---- Wi-Fi ----
-// One or two 2.4 GHz networks, for a board that moves between two places. At start-up and after
-// a drop, the board scans and joins the strongest of these in range. Leave the second pair as
-// placeholders (or delete it) if there's only one network.
-#define CONFIG_WIFI_SSID       "your-wifi-name"
-#define CONFIG_WIFI_PASSWORD   "your-wifi-password"
-#define CONFIG_WIFI_SSID_2     "your-second-wifi-name"
-#define CONFIG_WIFI_PASSWORD_2 "your-second-wifi-password"
+// The 2.4 GHz networks the board may join, as {"name", "password"} pairs: one, or several for a
+// board that moves between places. At start-up and after a drop, the board scans and joins the
+// strongest of these in range, trying the next if that fails. Use "" as the password for an open
+// network. Delete the lines you don't need, and keep the backslash at the end of each line.
+#define CONFIG_WIFI_NETWORKS { \
+    {"your-wifi-name",        "your-wifi-password"}, \
+    {"your-second-wifi-name", "your-second-wifi-password"}, \
+}
 
 // ---- WSDOT Traveler Information API ----
 // Required. Request a free access code at https://wsdot.wa.gov/traffic/api/

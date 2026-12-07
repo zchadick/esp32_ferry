@@ -93,9 +93,9 @@ failed load keeps the previous data and is retried an hour later.
 
 2. Copy `include/config.example.h` to `include/config.local.h` and fill in your Wi-Fi details,
    [WSDOT Traveler Information API](https://wsdot.wa.gov/traffic/api/) access code, and route.
-   Git ignores `config.local.h`. The Wi-Fi network must be 2.4 GHz. For a board that moves
-   between two places, fill in the second network too (`CONFIG_WIFI_SSID_2` /
-   `CONFIG_WIFI_PASSWORD_2`); otherwise leave its placeholders. Never commit this file, and
+   Git ignores `config.local.h`. Wi-Fi networks must be 2.4 GHz. `CONFIG_WIFI_NETWORKS` is a list
+   of `{"name", "password"}` pairs: one network, or several for a board that moves between places
+   (`""` as the password for an open network). Never commit this file, and
    don't share built firmware (`.bin`) files either: they contain these values.
 
 ## Tests
@@ -128,14 +128,25 @@ minutes and a minute before each departure, as on the MagicMirror, and right awa
 off for the night at that point, it stays off through the reboot, and a screen you woke stays on. (A
 power cut or the RESET button during the night instead shows the start-up screen until the clock is
 set, then turns the screen off.) To connect, it scans and joins
-the strongest of your one or two networks in range. If it can't, the screen says why under
-"Connecting to Wi-Fi…" (no saved network in range, password rejected, connection refused, or timed
-out) and it keeps trying every few seconds. When no saved network is in range, it also lists the
-networks it does see, in quotes, strongest first. The board's Wi-Fi is 2.4 GHz only, so a network
-missing from that list is 5 GHz-only, hidden, or out of reach, and one listed with a different
-spelling needs its name corrected in `config.local.h`. The serial log lists them all with their
-signal strength. If Wi-Fi drops, it scans again and reconnects by
-itself (to either network), and keeps showing the last data in the meantime.
+the strongest of your saved networks in range, trying the next if that fails. If it can't join any,
+the screen says why under "Connecting to Wi-Fi…" and it keeps trying every few seconds:
+
+- **No saved network in range:** it lists your saved networks, then the networks it does see, in
+  quotes, strongest first. The board's Wi-Fi is 2.4 GHz only, so a network missing from that list is
+  5 GHz-only, hidden, or out of reach, and one listed with a different spelling needs its name
+  corrected in `config.local.h`. The serial log lists them all with their signal strength.
+- **A saved network is in range but won't let the board join:** it names each such network (up to
+  three) and says what went wrong: the password was rejected, the network refused the connection,
+  or it didn't answer within 10 seconds.
+- **Joined, but no internet:** guest networks often have a sign-in or welcome page, which the board
+  can't open. It can't see the page itself, so it goes by the symptoms: if the clock still isn't set
+  30 seconds after joining, or the first ferry data request gets no response at all, the screen
+  names the network and says it probably needs a sign-in. The network's owner may be able to let
+  the board in by its MAC address.
+
+While there's a Wi-Fi problem (including the no-internet case before the first data), the board's
+Wi-Fi MAC address is shown at the bottom right of the screen. If Wi-Fi drops, it scans again and
+reconnects by itself (to any saved network), and keeps showing the last data in the meantime.
 
 ### What the build downloads
 
@@ -269,7 +280,9 @@ Its latitudes are extended around the same center to fill the screen's taller ma
   network is what Wi-Fi needs (scanning, joining, DHCP, DNS through your router), a time sync (SNTP:
   `pool.ntp.org`, `time.google.com`, `time.nist.gov`), and its HTTPS requests to WSDOT's API.
   Bluetooth stays off. The log goes only to the USB cable. To give the board a recognizable name
-  in your router's device list, set `CONFIG_HOSTNAME` in `config.local.h`.
+  in your router's device list, set `CONFIG_HOSTNAME` in `config.local.h`. While there's a Wi-Fi
+  problem, anyone looking at the screen can read the names of your saved networks, the networks
+  nearby and the board's MAC address. Passwords are never shown.
 
 - **WSDOT's TLS certificate** chains to *DigiCert TLS RSA4096 Root G5*, which some certificate
   stores (including macOS's curl here) don't have yet. The root is kept in
