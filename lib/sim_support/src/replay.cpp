@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <vector>
 
 namespace sim {
 
@@ -14,8 +15,19 @@ std::string endpointName(const std::string& url) {
   size_t start = url.find("/rest/");
   if (start == std::string::npos) return "unknown";
   start += 6;
-  size_t end = url.find_first_of("/?", start);
-  return url.substr(start, end == std::string::npos ? std::string::npos : end - start);
+  const size_t queryAt = url.find('?', start);
+  const std::string path = url.substr(start, queryAt == std::string::npos ? std::string::npos : queryAt - start);
+  std::vector<std::string> segments;
+  for (size_t from = 0;;) {
+    size_t slash = path.find('/', from);
+    segments.push_back(path.substr(from, slash == std::string::npos ? std::string::npos : slash - from));
+    if (slash == std::string::npos) break;
+    from = slash + 1;
+  }
+  // One direction's schedule: name its terminals too
+  if (segments[0] == "scheduletoday" && segments.size() >= 3) return segments[0] + "_" + segments[1] + "_" + segments[2];
+  if (segments[0] == "schedule" && segments.size() >= 4) return segments[0] + "_" + segments[2] + "_" + segments[3];
+  return segments[0];
 }
 
 std::string recordingName(int64_t ms, const std::string& url, int status) {

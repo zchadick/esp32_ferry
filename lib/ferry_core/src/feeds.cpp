@@ -2,6 +2,9 @@
 
 #include <ArduinoJson.h>
 
+#include <algorithm>
+#include <cctype>
+
 #include "wsdot_date.h"
 
 namespace ferry {
@@ -64,12 +67,56 @@ bool parseSchedule(const std::string& json, Schedule& out, std::string& error) {
   return true;
 }
 
+namespace {
+// An annotation that starts with the word "Via" (case ignored, leading spaces allowed)
+bool isViaNote(const std::string& note) {
+  size_t i = note.find_first_not_of(" \t\r\n");
+  if (i == std::string::npos || note.size() < i + 3) return false;
+  if (std::tolower(static_cast<unsigned char>(note[i])) != 'v' || std::tolower(static_cast<unsigned char>(note[i + 1])) != 'i' ||
+      std::tolower(static_cast<unsigned char>(note[i + 2])) != 'a') {
+    return false;
+  }
+  return note.size() == i + 3 || !(std::isalnum(static_cast<unsigned char>(note[i + 3])) || note[i + 3] == '_');
+}
+}  // namespace
+
+bool parseLegSchedule(const std::string& json, std::vector<LegSailing>& out, std::string& error) {
+  out.clear();
+  JsonDocument filter;
+  JsonObject combo = filter["TerminalCombos"][0].to<JsonObject>();
+  combo["Annotations"] = true;
+  JsonObject time = combo["Times"][0].to<JsonObject>();
+  time["DepartingTime"] = true;
+  time["VesselID"] = true;
+  time["AnnotationIndexes"] = true;
+
+  JsonDocument doc;
+  if (!deserialize(json, doc, filter, error)) return false;
+  JsonArrayConst combos = doc["TerminalCombos"];
+  if (combos.isNull() || combos.size() == 0) return true;
+  JsonObjectConst first = combos[0];
+  std::vector<bool> viaNotes;
+  for (JsonVariantConst note : first["Annotations"].as<JsonArrayConst>()) viaNotes.push_back(isViaNote(note | ""));
+  for (JsonObjectConst t : first["Times"].as<JsonArrayConst>()) {
+    std::optional<int64_t> departing = parseWsdotDate(t["DepartingTime"] | "");
+    if (!departing) continue;
+    bool via = false;
+    for (JsonVariantConst index : t["AnnotationIndexes"].as<JsonArrayConst>()) {
+      int i = index | -1;
+      if (i >= 0 && i < static_cast<int>(viaNotes.size()) && viaNotes[i]) via = true;
+    }
+    out.push_back({*departing, t["VesselID"] | 0, via});
+  }
+  std::stable_sort(out.begin(), out.end(), [](const LegSailing& a, const LegSailing& b) { return a.depMs < b.depMs; });
+  return true;
+}
+
 bool parseVessels(const std::string& json, std::vector<VesselLocation>& out, std::string& error) {
   out.clear();
   JsonDocument filter;
   JsonObject v = filter[0].to<JsonObject>();
   for (const char* key : {"VesselID", "VesselName", "DepartingTerminalID", "AtDock", "ScheduledDeparture", "LeftDock",
-                          "ArrivingTerminalID", "InService", "Latitude", "Longitude", "Heading"}) {
+                          "ArrivingTerminalID", "InService", "Latitude", "Longitude", "Heading", "Eta", "TimeStamp"}) {
     v[key] = true;
   }
 
@@ -88,6 +135,8 @@ bool parseVessels(const std::string& json, std::vector<VesselLocation>& out, std
     vessel.latitude = optionalNumber(item["Latitude"]);
     vessel.longitude = optionalNumber(item["Longitude"]);
     vessel.heading = optionalNumber(item["Heading"]).value_or(0);
+    vessel.eta = parseWsdotDate(item["Eta"] | "");
+    vessel.timeStamp = parseWsdotDate(item["TimeStamp"] | "");
     out.push_back(std::move(vessel));
   }
   return true;
@@ -227,7 +276,7 @@ bool parseTerminalLocations(const std::string& json, std::vector<TerminalLocatio
   out.clear();
   JsonDocument filter;
   JsonObject t = filter[0].to<JsonObject>();
-  for (const char* key : {"TerminalID", "TerminalName", "Latitude", "Longitude"}) t[key] = true;
+  for (const char* key : {"TerminalID", "TerminalName", "TerminalAbbrev", "Latitude", "Longitude"}) t[key] = true;
 
   JsonDocument doc;
   if (!deserialize(json, doc, filter, error)) return false;
@@ -235,7 +284,7 @@ bool parseTerminalLocations(const std::string& json, std::vector<TerminalLocatio
     std::optional<double> lat = optionalNumber(item["Latitude"]);
     std::optional<double> lon = optionalNumber(item["Longitude"]);
     if (!lat || !lon) continue;
-    out.push_back({item["TerminalID"] | 0, trimmed(item["TerminalName"] | ""), *lat, *lon});
+    out.push_back({item["TerminalID"] | 0, trimmed(item["TerminalName"] | ""), *lat, *lon, trimmed(item["TerminalAbbrev"] | "")});
   }
   return true;
 }

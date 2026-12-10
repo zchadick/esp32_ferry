@@ -10,12 +10,14 @@ const char* API = "https://www.wsdot.wa.gov/ferries/api";
 constexpr int64_t MIN_LEAD_MS = 5000;
 }  // namespace
 
-FerryService::FerryService(Settings settings, HttpGet http, Clock clock, Logger log)
+FerryService::FerryService(Settings settings, HttpGet http, Clock clock, Logger log, TrackSet tracks)
     : settings_(std::move(settings)),
       http_(std::move(http)),
       clock_(std::move(clock)),
       log_(std::move(log)),
-      timetable_(http_, clock_, log_) {}
+      timetable_(http_, clock_, log_),
+      tracks_(tracks),
+      legs_(http_, log_) {}
 
 bool FerryService::fetch(const std::string& url, const char* name, std::string& body, std::string& error) {
   HttpResponse res = http_(url);
@@ -54,6 +56,8 @@ void FerryService::refresh() {
     state_.lastRefreshFailed = true;
     state_.error = error;
     state_.lastRefreshNoResponse = noResponse_;
+    // Route lanes: terminals only, "N/A" for the times (the map's markers keep their last positions)
+    state_.lanes = unavailableLanes(settings_.departingTerminalId, settings_.arrivingTerminalId, reference_);
     planNextRefresh();
     return;
   }
@@ -89,6 +93,25 @@ void FerryService::refresh() {
   }
   state_.map = buildMapMarkers(vessels, built.routeVesselIds, settings_.departingTerminalId, settings_.arrivingTerminalId,
                                reference_);
+
+  // Route lanes: the other direction's schedule (and tomorrow's after the last sailing) plus the feed
+  const int64_t lanesNow = clock_();
+  laneState_.observe(vessels, lanesNow);
+  Legs legs = legs_.update(settings_.apiKey, settings_.departingTerminalId, settings_.arrivingTerminalId, scheduleText, lanesNow);
+  LaneInput lanes;
+  lanes.vessels = &vessels;
+  lanes.legs = &legs;
+  lanes.departingTerminalId = settings_.departingTerminalId;
+  lanes.arrivingTerminalId = settings_.arrivingTerminalId;
+  for (const SailingRow& row : built.sailings) {
+    if (row.isCancelled) lanes.canceledDepMs.insert(row.departingTimestamp);
+  }
+  lanes.delayMs = [this](int vesselId) { return delays_.delayMs(vesselId); };
+  lanes.tracks = tracks_;
+  lanes.reference = &reference_;
+  lanes.state = &laneState_;
+  lanes.now = lanesNow;
+  state_.lanes = buildLanes(lanes);
 
   state_.hasData = true;
   state_.lastRefreshFailed = false;

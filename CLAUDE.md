@@ -48,14 +48,15 @@ The board runs only what the ferry monitor needs, and sends as little off the de
 |---|---|
 | `lib/ferry_core/` | Ferry logic, plain C++17 with no hardware code. Unit-tested on the host. |
 | `lib/sim_support/` | Simulator replay logic (recording names, picking a recording by time). Unit-tested. |
-| `src/ui/` | The LVGL screen, shared by the board and the simulator. `ui.cpp` has the clock and list; `map_layer.cpp` has the map and markers. `src/ui/fonts/` and `src/ui/map/` are generated (see below). |
+| `src/ui/` | The LVGL screen, shared by the board and the simulator. `ui.cpp` has the clock and list; `map_layer.cpp` has the route lanes, the map and markers. `src/ui/fonts/` and `src/ui/map/` are generated (see below). |
 | `tools/fonts/` | `build.mjs` turns Roboto, Roboto Condensed and Font Awesome glyphs into LVGL fonts (`npm install && npm run build`). |
-| `tools/basemap/` | `build.mjs` pre-renders the map with MMM-WaStateFerry's renderer (pinned commit, fetched into `.cache/`) into `src/ui/map/basemap.{c,h}`. The area and style are in `map.json`. |
+| `tools/basemap/` | `build.mjs` pre-renders the map with MMM-WaStateFerry's renderer (pinned commit, fetched into `.cache/`) into `src/ui/map/basemap.{c,h}`, and copies the route's two route tracks into `lib/ferry_core/src/route_tracks_data.cpp`. The area, style and tracks are in `map.json`. |
 | `src/sim/` | Desktop simulator: headless LVGL display → PNG, curl HTTP, `main`. |
 | `src/board/` | Board firmware: `display` (CH422G, RGB panel, LVGL driver), `network` (Wi-Fi, SNTP, HTTPS), `touch` (GT911 reader, first touch point only), `main` (UI loop and network task). |
 | `include/` | `config.example.h` (committed), `config.local.h` (git-ignored), `lv_conf.h`, `app_settings.h`, `wsdot_root_ca.h`. |
 | `test/` | Unity tests (`test_*/test_main.cpp`) and shared `fixtures.h`. |
 | `sim/recordings/` | Recorded WSDOT API responses for replay. |
+| `screenshot.png` | The README's picture of the screen, a simulator frame (see Conventions). |
 
 ### ferry_core modules
 
@@ -73,10 +74,22 @@ The board runs only what the ferry monitor needs, and sends as little off the de
 - `map_markers`: `buildMapMarkers` (vessel state, label, heading; terminal kind), `ReferenceData`, and
   `MapView`, the basemap's projection. The projection constants come from the generated
   `src/ui/map/basemap.h`.
+- `route_tracks`: `RouteTrack` (a route direction's typical path, with distance and time shares per
+  point), `snap`, and the lane math (`distanceAtTime`, `timeShareNow`, `shareNow`), from
+  MMM-WaStateFerry `map/routeTracks.js` and `map/laneMath.js`. `route_tracks_data.cpp` is generated
+  (`builtInRouteTracks`).
+- `leg_schedules`: `LegSchedules`, the schedules the route lanes need: the main schedule (reused) and
+  the other direction (`scheduletoday`, every refresh), plus tomorrow's after a direction's last
+  sailing (`schedule/{date}`, once per date). `parseLegSchedule` (in `feeds`) marks "Via" sailings.
+- `lanes`: `buildLanes` (which boats show on each lane, their states, fixes and times), `LaneState`
+  (arrivals, held 5 minutes) and `unavailableLanes`, from MMM-WaStateFerry `map/laneData.js`.
+  Only boats on the configured route count (docked at one of its terminals or crossing between them).
+- `lane_view`: `presentLane`, the lanes' display rules (positions, fill, direction marks, time
+  texts); `src/ui/map_layer.cpp` only draws it.
 - `ferry_service`: one refresh cycle plus `nextRefreshAt()` (regular interval, and one minute before
   each upcoming scheduled or estimated departure). It also loads the reference data (vessel
-  abbreviations and terminal locations) once a day, retrying an hour after a failure, and fills
-  `FerryState::map`.
+  abbreviations, terminal locations and abbreviations) once a day, retrying an hour after a failure,
+  and fills `FerryState::map` and `FerryState::lanes` (with "N/A" times after a failed refresh).
 - `manual_refresh`: `DoubleTapDetector` (two short taps close together in time and place) and
   `ManualRefreshGate` (the cooldown, counting only manual refreshes). The board polls the touch
   controller every 20 ms from the UI loop and feeds the detector.
@@ -368,6 +381,11 @@ build downloads everything again.
 - **Screen layout** constants (columns, rows, colors) live at the top of `src/ui/ui.cpp`. After a
   layout change, check it by replaying `sim/recordings/scenario-colors`, which covers every display
   state.
+- **Keep `screenshot.png` current.** After every visual change (layout, colors, fonts, icons, the map,
+  the lanes, display rules), take a new frame with the simulator (`.pio/build/sim/program --once`, or a
+  replay that shows the change) and replace `screenshot.png` with `sim_out/latest.png` in the same
+  commit, updating its caption in README.md. The simulator's PNGs carry no metadata (only IHDR, IDAT
+  and IEND); keep it that way.
 - **Marker drawing:** after any change, also replay `sim/recordings/scenario-headings` (one boat per
   heading, 0–359°), and make sure it finishes and the arrows look right.
 - **Fonts** are generated: change `tools/fonts/build.mjs`, never the `.c` files. The script passes only
@@ -409,6 +427,16 @@ build downloads everything again.
   refreshes, with the usual cooldown) until the next off time. To test it without waiting for night,
   build with `PLATFORMIO_BUILD_FLAGS="-D BOARD_TEST_SCREEN_OFF_MIN=<min> -D BOARD_TEST_SCREEN_ON_MIN=<min> -D BOARD_TEST_REBOOT_EVERY_MIN=5"`
   (minutes after Seattle midnight; reboots at each whole 5 minutes).
+- **Route lanes** (MMM-WaStateFerry's `map.lanes`, always on here) show only boats on the configured
+  route: docked at one of its two terminals or crossing between them. MMM-WaStateFerry also asks
+  WSDOT which other terminals the departing terminal serves (`terminalmates`), fetches those legs,
+  and lets the inbound lane start at another terminal (triangle routes); this monitor fetches only
+  the other direction of the route, so the inbound lane always runs from the arriving terminal. The
+  dock points are 34 px inside the terminal squares (MMM-WaStateFerry: 28), as the text is larger.
+  The lanes redraw every 15 s from `ui::tick` (a small redraw, like the clock colon). Only the
+  route's two route tracks are built in (`tools/basemap/map.json`).
+- Simulator recordings of one direction's schedule add its terminals to the endpoint name
+  (`scheduletoday_7_3`, `schedule_3_7`; `sim::endpointName`).
 - The map has a single precomputed area with no map settings at runtime. Marker colors and sizes are
   MMM-WaStateFerry's defaults, set in `src/ui/map_layer.cpp`. Map reference data is retried an hour
   after a failed load; MMM-WaStateFerry waits a day.
@@ -518,8 +546,21 @@ ask the user what they see: the jitter doesn't show up in any log.
 5. Board target: display, Wi-Fi, SNTP and HTTPS, then flash to the device (working on the hardware;
    still to check: heap and PSRAM over a full day, including the overnight service-day change)
 6. Double tap to refresh, with a 30-second cooldown (done)
+7. Route lanes above and below the map (working on the hardware; the look and the memory use are to
+   be revisited, see Backlog)
 
 ## Backlog
+
+- **Internal memory with the route lanes (to address in a later session).** On 2026-12-10, on the
+  board, the lowest free internal heap since start-up was 36.8 KB after the first refresh and fell to
+  35.6 KB over the next few refreshes, below the ~40 KB margin TLS needs (see Gotchas). Free heap
+  between refreshes was about 100 KB (CLAUDE.md's earlier figures: about 108 KB, minimum about 60 KB,
+  measured on another unit before the lanes). No request failed. Not yet measured: the previous
+  firmware on the same board, to see what the lanes add. Candidates: the LVGL objects the lanes
+  rebuild every 15 s (LVGL allocates with `malloc`, so small objects go to internal RAM), the extra
+  HTTPS request at the end of each refresh, and the state copies.
+- **Route lanes' look (to revisit with the user):** spacing, font sizes and colors were ported from
+  MMM-WaStateFerry with only the dock inset changed; the user will give feedback.
 
 - **Display jitter during refreshes still happens at 13 MHz**, though not on every refresh (seen
   2026-11-28 while testing double tap to refresh). See [Display jitter](#display-jitter-investigated-on-the-hardware)

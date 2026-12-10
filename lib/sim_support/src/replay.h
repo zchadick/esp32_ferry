@@ -9,7 +9,9 @@
 
 namespace sim {
 
-// The endpoint name in a WSF API URL: the first path segment after "/rest/", e.g. "scheduletoday", "routes"
+// The endpoint name in a WSF API URL: the first path segment after "/rest/", e.g. "vessellocations",
+// "routes". One direction's schedule adds its terminals, as the route lanes ask for both directions:
+// "scheduletoday_7_3" (scheduletoday/7/3/false), "schedule_3_7" (schedule/<date>/3/7).
 std::string endpointName(const std::string& url);
 
 // File name for a recorded response: "<utc ms>-<endpoint>-<http status>.json"

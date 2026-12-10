@@ -1,11 +1,12 @@
 {
-  "_comment": "Map area and style for tools/basemap/build.mjs. The longitudes are MMM-WaStateFerry's README example; the latitudes are centerd on it and extended to fill the screen's map area. Colors and layers are MMM-WaStateFerry's defaults.",
+  "_comment": "Map area and style for tools/basemap/build.mjs. The longitudes are MMM-WaStateFerry's README example; the latitudes are centered on it and extended to fill the screen's map column (width x height, route lanes included). With lanes on, MMM-WaStateFerry's computeView trims the map image by 52 px at the top and bottom for them. routeTracks: the route tracks copied in for the lanes (<from>-<to> terminal IDs), both directions of the configured route. Colors and layers are MMM-WaStateFerry's defaults.",
   "width": 340,
   "height": 480,
   "west": -122.61430,
   "east": -122.29558,
   "centerLat": 47.648015,
   "detail": "auto",
+  "lanes": true,
   "edgeFade": 0.04,
   "layers": { "depth": true, "contours": true, "coastline": true },
   "colors": {
@@ -15,5 +16,6 @@
     "contour": "rgba(0,0,0,0.25)",
     "coastline": "#626e78"
   },
-  "lineWidths": { "coastline": 1, "contour": 0.5 }
+  "lineWidths": { "coastline": 1, "contour": 0.5 },
+  "routeTracks": ["7-3", "3-7"]
 }

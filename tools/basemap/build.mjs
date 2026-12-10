@@ -1,8 +1,9 @@
 // Pre-renders the map into an LVGL image: src/ui/map/basemap.c (RGB565 pixels) and basemap.h (the
-// projection, for placing markers). Run from this folder:  npm install && npm run build
+// projection, for placing markers), and copies the route tracks the lanes use into
+// lib/ferry_core/src/route_tracks_data.cpp. Run from this folder:  npm install && npm run build
 //
 // The drawing is MMM-WaStateFerry's own (map/renderSvg.mjs and computeView in map/mapBuilder.js) with its
-// NOAA-derived map_data, fetched at a fixed commit into .cache/ (ignored by git). The SVG is rasterized
+// NOAA-derived map_data and route tracks, fetched at a fixed commit into .cache/ (ignored by git). The SVG is rasterized
 // with resvg, the edges are faded to black (MMM-WaStateFerry's edgeFade), and the pixels are converted
 // to the panel's RGB565. Settings: map.json. Paths written into generated files are relative only.
 
@@ -14,11 +15,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { Resvg } from "@resvg/resvg-js";
 
 const MMM_REPO = "https://github.com/zchadick/MMM-WaStateFerry.git";
-const MMM_COMMIT = "d5e14aa4b754c49d535c216a38452d85d93d2426";
+const MMM_COMMIT = "81fed221036d24072bfd4d143fed7f4d1b4d9aae";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const mmmDir = join(here, ".cache", "MMM-WaStateFerry");
 const outDir = join(here, "..", "..", "src", "ui", "map");
+const tracksFile = join(here, "..", "..", "lib", "ferry_core", "src", "route_tracks_data.cpp");
 const settings = JSON.parse(readFileSync(join(here, "map.json"), "utf8"));
 
 // ---- MMM-WaStateFerry at the pinned commit ----
@@ -26,23 +28,34 @@ if (!existsSync(join(mmmDir, ".git"))) {
   mkdirSync(dirname(mmmDir), { recursive: true });
   execFileSync("git", ["clone", "--quiet", MMM_REPO, mmmDir], { stdio: "inherit" });
 }
+try {
+  execFileSync("git", ["-C", mmmDir, "cat-file", "-e", `${MMM_COMMIT}^{commit}`], { stdio: "ignore" });
+} catch {
+  execFileSync("git", ["-C", mmmDir, "fetch", "--quiet", "origin"], { stdio: "inherit" });
+}
 execFileSync("git", ["-C", mmmDir, "checkout", "--quiet", MMM_COMMIT], { stdio: "inherit" });
 
 const require = createRequire(import.meta.url);
-const { computeView, COVERAGE } = require(join(mmmDir, "map", "mapBuilder.js"));
+const { computeView, COVERAGE, LANE_HEIGHT } = require(join(mmmDir, "map", "mapBuilder.js"));
 const { renderMapSvg } = await import(pathToFileURL(join(mmmDir, "map", "renderSvg.mjs")).href);
 
 // ---- The view: settings' longitudes, latitudes extended around centerLat to fill width x height ----
-const { width, height, west, east, centerLat } = settings;
+// With the route lanes, MMM-WaStateFerry trims the map equally at the top and bottom (LANE_HEIGHT each,
+// same scale), and the lanes take that space; `height` is the whole column, lanes included.
+const { width, height: columnHeight, west, east, centerLat } = settings;
 const k = Math.cos(centerLat * Math.PI / 180);
-const latSpan = height / (width / ((east - west) * k));
+const latSpan = columnHeight / (width / ((east - west) * k));
 const view = computeView({
   mapUpperLeft: { lat: centerLat + latSpan / 2, lon: west },
   mapLowerRight: { lat: centerLat - latSpan / 2, lon: east },
   mapWidth: width,
-  mapDetail: settings.detail
+  mapDetail: settings.detail,
+  mapLanes: settings.lanes
 });
-if (view.height !== height) throw new Error(`view is ${view.width}x${view.height}, expected ${width}x${height}`);
+const height = view.height;
+if (view.height + 2 * view.laneHeight !== columnHeight) {
+  throw new Error(`view is ${view.width}x${view.height} with ${view.laneHeight} px lanes, expected ${width}x${columnHeight} in all`);
+}
 
 // ---- Draw, rasterize, fade the edges, convert to RGB565 ----
 const svg = renderMapSvg({
@@ -114,6 +127,8 @@ writeFileSync(join(outDir, "basemap.h"), `${header}
 #define BASEMAP_SOUTH ${num(view.south)}
 #define BASEMAP_K ${num(view.k)}
 #define BASEMAP_SCALE ${num(view.scale)}
+// Each route lane's height (above and below the map image)
+#define BASEMAP_LANE_HEIGHT ${view.laneHeight}
 
 #ifdef __cplusplus
 extern "C" {
@@ -123,6 +138,52 @@ extern const lv_img_dsc_t basemap;
 }
 #endif
 `);
+
+// ---- Route tracks for the lanes (MMM-WaStateFerry map_data/route_tracks) ----
+// Six decimals (about 10 cm of latitude); always with a decimal point, as C float literals need
+const f = n => {
+  const text = String(Number(n.toFixed(6)));
+  return `${/[.e]/.test(text) ? text : `${text}.0`}f`;
+};
+const tracks = settings.routeTracks.map(name => {
+  const geojson = JSON.parse(readFileSync(join(mmmDir, "map_data", "route_tracks", `${name}.geojson`), "utf8"));
+  const feature = geojson.features[0];
+  const coords = feature.geometry.coordinates;
+  const p = feature.properties;
+  if (p.distanceFraction.length !== coords.length || p.timeFraction.length !== coords.length) throw new Error(`track ${name}: lists don't line up`);
+  const id = name.replace("-", "_");
+  return {
+    name, id, from: p.fromTerminalId, to: p.toTerminalId, count: coords.length,
+    typicalMs: Number.isFinite(p.typicalDurationSeconds) ? Math.round(p.typicalDurationSeconds * 1000) : 0,
+    lists: {
+      lat: coords.map(c => c[1]), lon: coords.map(c => c[0]), distance: p.distanceFraction, time: p.timeFraction
+    }
+  };
+});
+const wrap = list => {
+  const lines = [];
+  for (let i = 0; i < list.length; i += 8) lines.push("    " + list.slice(i, i + 8).map(f).join(", "));
+  return lines.join(",\n");
+};
+writeFileSync(tracksFile, `// Generated by tools/basemap/build.mjs from MMM-WaStateFerry ${MMM_COMMIT.slice(0, 7)} map_data/route_tracks
+// (the tracks listed in tools/basemap/map.json). Do not edit. Built from logged vessel positions: not for navigation.
+#include "route_tracks.h"
+
+namespace ferry {
+
+namespace {
+${tracks.map(t => Object.entries(t.lists).map(([key, list]) => `const float ${key}_${t.id}[] = {\n${wrap(list)}};`).join("\n")).join("\n\n")}
+
+const RouteTrack TRACKS[] = {
+${tracks.map(t => `    {${t.from}, ${t.to}, ${t.count}, lat_${t.id}, lon_${t.id}, distance_${t.id}, time_${t.id}, ${t.typicalMs}},  // ${t.name}`).join("\n")}
+};
+}  // namespace
+
+TrackSet builtInRouteTracks() { return {TRACKS, ${tracks.length}}; }
+
+}  // namespace ferry
+`);
+console.log(`route tracks: ${tracks.map(t => `${t.name} (${t.count} points)`).join(", ")}`);
 
 // A PNG preview for checking the result (ignored by git)
 writeFileSync(join(here, ".cache", "basemap-preview.svg"), svg);

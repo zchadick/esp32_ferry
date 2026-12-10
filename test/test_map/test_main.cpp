@@ -32,7 +32,7 @@ VesselLocation vessel(int id = 25, const char* name = "Puyallup") {
 ReferenceData reference() {
   ReferenceData r;
   r.abbrevById = {{25, "PUY"}, {37, "WEN"}, {15, "ISS"}};
-  r.terminals = {{3, "Bainbridge Island", 47.622339, -122.509617}, {7, "Seattle", 47.602501, -122.340472}, {12, "Kingston", 47.796, -122.496}};
+  r.terminals = {{3, "Bainbridge Island", 47.622339, -122.509617, ""}, {7, "Seattle", 47.602501, -122.340472, ""}, {12, "Kingston", 47.796, -122.496, ""}};
   return r;
 }
 

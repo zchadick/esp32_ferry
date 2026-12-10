@@ -9,6 +9,8 @@
 
 #include "delays.h"
 #include "feeds.h"
+#include "lanes.h"
+#include "leg_schedules.h"
 #include "map_markers.h"
 #include "platform.h"
 #include "sailings.h"
@@ -45,11 +47,15 @@ struct FerryState {
   bool spaceFeedFailed = false;
   bool timetableFailing = false;
   MapMarkers map;  // vessels and terminals for the map, from the latest successful refresh
+  // The route lanes above and below the map: from the latest successful refresh, or with "N/A" times
+  // after a failed one (empty before the first refresh)
+  std::optional<Lanes> lanes;
 };
 
 class FerryService {
  public:
-  FerryService(Settings settings, HttpGet http, Clock clock, Logger log);
+  // `tracks`: the route tracks for the lanes (static data; the built-in ones unless a test passes its own)
+  FerryService(Settings settings, HttpGet http, Clock clock, Logger log, TrackSet tracks = builtInRouteTracks());
 
   // Run one refresh now (blocking). Keeps the last good rows if it fails.
   void refresh();
@@ -77,6 +83,9 @@ class FerryService {
   int64_t nextRefreshAt_ = 0;  // 0 = right away
   bool noResponse_ = false;    // set by fetch() when a request got no response
   ReferenceData reference_;
+  TrackSet tracks_;
+  LegSchedules legs_;
+  LaneState laneState_;
   std::optional<int64_t> referenceLoadedAt_;
   std::optional<int64_t> referenceFailedAt_;
 };

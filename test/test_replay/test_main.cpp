@@ -21,7 +21,10 @@ void setUp() {
 void tearDown() { fs::remove_all(DIR); }
 
 void test_endpoint_name_and_recording_name() {
-  TEST_ASSERT_EQUAL_STRING("scheduletoday", sim::endpointName(API + "/schedule/rest/scheduletoday/7/3/false?apiaccesscode=k").c_str());
+  // One direction's schedule names its terminals (the route lanes ask for both directions)
+  TEST_ASSERT_EQUAL_STRING("scheduletoday_7_3", sim::endpointName(API + "/schedule/rest/scheduletoday/7/3/false?apiaccesscode=k").c_str());
+  TEST_ASSERT_EQUAL_STRING("scheduletoday_3_7", sim::endpointName(API + "/schedule/rest/scheduletoday/3/7/false?apiaccesscode=k").c_str());
+  TEST_ASSERT_EQUAL_STRING("schedule_3_7", sim::endpointName(API + "/schedule/rest/schedule/2026-12-11/3/7?apiaccesscode=k").c_str());
   TEST_ASSERT_EQUAL_STRING("vessellocations", sim::endpointName(API + "/vessels/rest/vessellocations?apiaccesscode=k").c_str());
   TEST_ASSERT_EQUAL_STRING("routes", sim::endpointName(API + "/schedule/rest/routes/2026-11-24/7/3?apiaccesscode=k").c_str());
   TEST_ASSERT_EQUAL_STRING("unknown", sim::endpointName("https://example.com/").c_str());
@@ -31,8 +34,8 @@ void test_endpoint_name_and_recording_name() {
 }
 
 void test_request_gets_latest_recording_at_or_before_clock() {
-  write("1000-scheduletoday-200.json", "first");
-  write("2000-scheduletoday-200.json", "second");
+  write("1000-scheduletoday_7_3-200.json", "first");
+  write("2000-scheduletoday_7_3-200.json", "second");
   write("1500-vessellocations-503.json", "down");
   write("notes.txt", "ignored");
   write("bad-name.json", "ignored");
