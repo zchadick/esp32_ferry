@@ -37,6 +37,9 @@ struct VesselLocation {
   std::optional<double> latitude;
   std::optional<double> longitude;
   double heading = 0;  // degrees clockwise from north
+  // For the route lanes
+  std::optional<int64_t> eta;        // WSF's estimated arrival while crossing
+  std::optional<int64_t> timeStamp;  // when this position was reported
 };
 
 // ---- vesselbasics (vessel abbreviations, for map labels and the sailing rows) ----
@@ -52,6 +55,14 @@ struct TerminalLocation {
   std::string name;  // trimmed
   double latitude = 0;
   double longitude = 0;
+  std::string abbrev;  // e.g. "P52" (Seattle), trimmed; labels the route lanes
+};
+
+// ---- scheduletoday / schedule for one leg, for the route lanes ----
+struct LegSailing {
+  int64_t depMs = 0;
+  int vesselId = 0;
+  bool via = false;  // WSF notes "Via <terminal>": it stops somewhere else first
 };
 
 // ---- terminalsailingspace (one departing terminal) ----
@@ -119,6 +130,9 @@ bool parseRoutes(const std::string& json, std::vector<RouteInfo>& out, std::stri
 bool parseSchedRoutes(const std::string& json, std::vector<SchedRoute>& out, std::string& error);
 bool parseTimetable(const std::string& json, std::vector<TimetableGroup>& out, std::string& error);
 bool parseVesselBasics(const std::string& json, std::vector<VesselBasic>& out, std::string& error);
+// One direction's sailings for the route lanes, sorted by departure, with "Via" sailings marked
+// (MMM-WaStateFerry map/legSchedules.js parseSchedule). A response without route combos has none.
+bool parseLegSchedule(const std::string& json, std::vector<LegSailing>& out, std::string& error);
 // Terminals without a numeric position are left out
 bool parseTerminalLocations(const std::string& json, std::vector<TerminalLocation>& out, std::string& error);
 

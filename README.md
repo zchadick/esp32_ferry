@@ -3,7 +3,8 @@
 A standalone Washington State Ferries monitor for the Waveshare ESP32-S3 7-inch display
 (**ESP32-S3-Touch-LCD-7**, 800×480; the touchscreen version is required). It shows the live state of one route: upcoming and recently departed
 sailings, estimated departure times worked out from live vessel positions, drive-up spaces,
-cancellations, and a map with the live positions of the boats.
+cancellations, a map with the live positions of the boats, and two route lanes that show where the
+boats on your route are between the terminals.
 
 The ferry logic is ported from the MagicMirror² module
 [MMM-WaStateFerry](https://github.com/zchadick/MMM-WaStateFerry), without its GPIO LEDs and
@@ -17,11 +18,17 @@ database logging. Its refresh buttons are replaced by a double tap on the touchs
 **Status:** working on the hardware. The firmware has been built, flashed and run on a Waveshare
 ESP32-S3-Touch-LCD-7: it connects to Wi-Fi, sets its clock over the internet, fetches the live WSF
 data over HTTPS and shows the full screen (sailings, clock and map). Still to do: a full day's run
-to check memory use and the overnight service-day change.
+to check memory use and the overnight service-day change. The route lanes are new: they work on the
+board, but use more memory than they should (see Notes), and their look will still change.
+
+![The screen, drawn by the desktop simulator from live WSF data](screenshot.png)
+
+*The screen as drawn by the desktop simulator from live data (December 2026): Tacoma crossing to
+Bainbridge Island on the outbound lane, Wenatchee docked in Seattle as the next boat out.*
 
 ## The screen
 
-The 800×480 screen has the map on the left. On the right are the current Seattle time and date (the
+The 800×480 screen has the route lanes and the map on the left. On the right are the current Seattle time and date (the
 colon blinks once a second), the route, the sailings, and when the data was last updated. Up to 8
 rows fit: by default 7 upcoming sailings plus the most recent departure. Each sailing row shows:
 
@@ -68,6 +75,42 @@ MMM-WaStateFerry:
 
 Vessel abbreviations and terminal positions are loaded with the first refresh, then once a day. A
 failed load keeps the previous data and is retried an hour later.
+
+### Route lanes
+
+Above and below the map, two straight lines show where the boats on your route are between its
+terminals, as in MMM-WaStateFerry (its "Route lanes"):
+
+- **Outbound** (above the map): your departing terminal on the left, your arriving terminal on the
+  right. It shows every boat crossing that way, plus the next boat to leave your departing terminal:
+  docked there, or dimmed if it hasn't got there yet.
+- **Inbound** (below the map): boats coming from your arriving terminal whose next sailing goes back
+  out from your departing terminal ("the boat I might leave on: when will it get here?"). Your
+  departing terminal is on the left here too.
+- **Only boats on your route** show: docked at one of its two terminals, or crossing between them.
+  (MMM-WaStateFerry also shows boats coming from other terminals, which matters on triangle routes.)
+- **Boats:** an arrow while crossing, a light anchor at a dock, with the vessel's abbreviation
+  above. A boat waiting to leave has a small triangle beside it pointing the way it will go. A boat
+  that has just arrived stays at the end of its lane for 5 minutes, and at the same time shows as
+  the next boat on the other lane.
+- **The line** fills in, in the lane's color, up to the boat furthest along.
+- **Times** for the boat furthest along: under its origin the departure, under the other end the
+  arrival, marked `(actual)` (upright) or `(estimated)` (italic, gray). Before a boat leaves, its
+  estimated arrival is its estimated departure plus the route's typical crossing time.
+- **Terminals** show WSF's abbreviations (e.g. `P52` Seattle, `BBI` Bainbridge Island).
+- **Between refreshes**, crossing boats move along every 15 seconds, based on how far along they
+  were and how long the crossing is expected to take. They can jump (even backwards) when the next
+  refresh disagrees.
+- If a refresh fails, the lanes show the terminals with `N/A` for the times.
+
+Boats are placed by snapping their reported position to the route's typical track (built from
+logged vessel positions by MMM-WaStateFerry, `map_data/route_tracks`), so a boat off the usual path
+can show in the wrong spot. A boat's actual arrival time is when the monitor first sees it docked,
+so it can be up to one refresh late.
+
+**Extra data:** each refresh also fetches today's schedule for the other direction of your route
+(one more request). After a direction's last sailing of the day, tomorrow's schedule for it is
+fetched once, so the next boat still shows overnight.
 
 ## Setup
 
@@ -227,9 +270,12 @@ a late boat or a canceled sailing).
 .pio/build/sim/program --replay sim/recordings/sample --minutes 60   # ...and an hour past it
 ```
 
-Recordings are named `<UTC ms>-<endpoint>-<HTTP status>.json`. They hold only the API responses,
-never the URL or your access code. During replay, each request gets the latest recording of its
-endpoint made at or before the simulated time.
+Recordings are named `<UTC ms>-<endpoint>-<HTTP status>.json`. A schedule for one direction adds
+its terminals to the endpoint, because the route lanes ask for both directions:
+`scheduletoday_7_3`, `schedule_3_7`. They hold only the API responses, never the URL or your access
+code. During replay, each request gets the latest recording of its endpoint made at or before the
+simulated time. The included recordings were made before the route lanes, so they have no schedule
+for the other direction: their inbound lane can't place boats, and the log warns about it.
 
 Included recordings:
 - `sim/recordings/sample`: a single real refresh of the Seattle → Bainbridge Island route.
@@ -260,8 +306,11 @@ npm run build
 
 The basemap is generated into `src/ui/map/` by `tools/basemap/build.mjs`. The script fetches
 MMM-WaStateFerry at a fixed commit and uses its own renderer and NOAA-derived map data. It then
-converts the result into a 340×480 image in the panel's color format, with the edges faded to
-black. The generated files are committed. To change the area or the colors, edit
+converts the result into a 340×376 image in the panel's color format, with the edges faded to
+black: the 340×480 map column, less 52 px at the top and bottom for the route lanes (MMM-WaStateFerry
+trims the map the same way). It also copies the route tracks the lanes use (both directions of the
+route, listed in `map.json`) into `lib/ferry_core/src/route_tracks_data.cpp`. The generated files
+are committed. To change the area or the colors, edit
 `tools/basemap/map.json` and run:
 
 ```bash
@@ -271,8 +320,8 @@ npm run build
 ```
 
 The area uses the longitudes of MMM-WaStateFerry's README example (−122.6143 to −122.29558).
-Its latitudes are extended around the same center to fill the screen's taller map area (about
-47.80 to 47.50, from Kingston to Vashon).
+Its latitudes are extended around the same center to fill the screen's taller map column; with
+the lanes taking the top and bottom, the map shows latitudes of about 47.77 to 47.53.
 
 ## Notes
 
@@ -294,6 +343,9 @@ Its latitudes are extended around the same center to fill the screen's taller ma
   display for it. At 16 MHz the screen visibly jittered during refreshes; at 13 MHz it's better,
   but a brief jitter still happens during some refreshes (a known issue). Below about 12 MHz the
   panel shows no picture.
+- **Memory (known issue):** with the route lanes, the lowest free internal memory seen on the board
+  is about 36 KB, below the 40 KB kept as a safety margin for HTTPS. Requests haven't failed, but
+  this still has to be fixed.
 - **Vessel arrows are drawn as two triangles.** LVGL 8 can loop forever drawing a concave polygon
   at some angles, and the notched arrow is concave.
 

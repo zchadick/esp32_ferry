@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "fonts/fonts.h"
+#include "lane_view.h"
 #include "map/basemap.h"
 #include "map_layer.h"
 #include "pacific_time.h"
@@ -17,7 +18,7 @@ namespace {
 
 // ---- Layout (800x480) ----
 constexpr int SCREEN_W = 800;
-constexpr int MAP_W = BASEMAP_WIDTH;     // left: map (src/ui/map, built by tools/basemap)
+constexpr int MAP_W = BASEMAP_WIDTH;     // left: route lanes and map (src/ui/map, built by tools/basemap)
 constexpr int PANEL_X = MAP_W + 16;      // right: clock, title, rows, footer
 constexpr int PANEL_W = SCREEN_W - 12 - PANEL_X;
 constexpr int TITLE_Y = 84;
@@ -72,6 +73,9 @@ lv_obj_t* message = nullptr;
 lv_obj_t* footer = nullptr;
 lv_obj_t* wifiNotice = nullptr;  // the board's MAC address while Wi-Fi has a problem
 std::vector<RowWidgets> rows;
+ferry::Lanes shownLanes;      // redrawn every ferry::LANE_TICK_MS so crossing boats move along
+bool haveLanes = false;
+int64_t lanesDrawnAt = 0;
 int64_t shownMinute = -1;
 int64_t shownSecond = -1;
 bool loading = false;
@@ -197,6 +201,11 @@ void create() {
 }
 
 void tick(int64_t now) {
+  if (haveLanes && now - lanesDrawnAt >= ferry::LANE_TICK_MS) {
+    lanesDrawnAt = now;
+    showLanes(shownLanes, now);
+  }
+
   int64_t second = now / 1000;
   if (second == shownSecond) return;
   shownSecond = second;
@@ -229,6 +238,12 @@ void show(const ferry::FerryState& state, int64_t now) {
   }
 
   showMapMarkers(state.map);
+  if (state.lanes) {
+    shownLanes = *state.lanes;
+    haveLanes = true;
+    lanesDrawnAt = now;
+    showLanes(shownLanes, now);
+  }
   lv_obj_clear_flag(titleIcon, LV_OBJ_FLAG_HIDDEN);
   std::string titleText = state.departingTerminalName + " #666666 " ICON_ARROW "# " + state.arrivingTerminalName;
   lv_label_set_text(title, titleText.c_str());
