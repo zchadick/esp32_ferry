@@ -42,10 +42,10 @@ const FONTS = [
   // Map: vessel and terminal labels, and the docked-boat anchor
   { name: "font_map_label", size: 14, parts: [["condensed", [ASCII]]] },
   { name: "font_map_icon", size: 16, parts: [["icons", [ICON.anchor]]] },
-  // Route lanes: estimated times (actual times and names use font_map_label), and the small
-  // "(estimated)" tags and OUTBOUND / INBOUND labels
+  // Route lanes: estimated times (actual times and terminal names use font_map_label), and the
+  // OUTBOUND / INBOUND labels
   { name: "font_lane_italic", size: 14, parts: [["condensedItalic", [ASCII]]] },
-  { name: "font_lane_small", size: 11, parts: [["condensed", [ASCII]]] }
+  { name: "font_lane_name", size: 13, parts: [["condensed", [ASCII]]] }
 ];
 
 // Returns the path relative to this folder: lv_font_conv copies its command line into each generated

@@ -7,6 +7,7 @@
 
 #include "fonts/fonts.h"
 #include "lane_view.h"
+#include "logo.h"
 #include "map/basemap.h"
 #include "map_layer.h"
 #include "pacific_time.h"
@@ -22,6 +23,14 @@ constexpr int MAP_W = BASEMAP_WIDTH;     // left: route lanes and map (src/ui/ma
 constexpr int PANEL_X = MAP_W + 16;      // right: clock, title, rows, footer
 constexpr int PANEL_W = SCREEN_W - 12 - PANEL_X;
 constexpr int TITLE_Y = 84;
+// The map column (lanes and map, 391 px tall) starts so that the top lane's terminal names line up
+// with the title's top, which puts INBOUND on the footer's baseline
+constexpr int MAP_COLUMN_Y = 83;
+// The optional logo (CONFIG_LOGO_FILE): above the map column, left-aligned with the lanes'
+// terminal names, centered in a box up to 70 px tall (tools/logo/logo.py scales it to fit)
+constexpr int LOGO_X = 17;
+constexpr int LOGO_BOX_Y = 6;
+constexpr int LOGO_BOX_H = 70;
 constexpr int ROWS_Y = 138;
 constexpr int ROW_PITCH = 38;
 constexpr int MAX_ROWS = 8;              // departed (last 30 min) + upcoming
@@ -161,7 +170,13 @@ void create() {
   lv_obj_set_style_bg_color(screen, BACKGROUND, 0);
   lv_obj_clear_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
 
-  createMap(screen);
+  createMap(screen, MAP_COLUMN_Y);
+
+  if (const lv_img_dsc_t* logo = uiLogo()) {
+    lv_obj_t* image = lv_img_create(screen);
+    lv_img_set_src(image, logo);
+    lv_obj_set_pos(image, LOGO_X, LOGO_BOX_Y + (LOGO_BOX_H - static_cast<int>(logo->header.h)) / 2);
+  }
 
   // Clock and date, top right
   clockTime = makeLabel(screen, &font_clock, NORMAL);

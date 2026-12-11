@@ -21,14 +21,16 @@ data over HTTPS and shows the full screen (sailings, clock and map). Still to do
 to check memory use and the overnight service-day change. The route lanes are new: they work on the
 board, but use more memory than they should (see Notes), and their look will still change.
 
-![The screen, drawn by the desktop simulator from live WSF data](screenshot.png)
+![The screen, drawn by the desktop simulator from a recorded test scenario](screenshot.png)
 
-*The screen as drawn by the desktop simulator from live data (December 2026): Tacoma crossing to
-Bainbridge Island on the outbound lane, Wenatchee docked in Seattle as the next boat out.*
+*The screen as drawn by the desktop simulator from the recorded test scenario `scenario-colors`,
+which shows every color the sailing rows use: the next boat out not yet at Seattle (dimmed) on the
+outbound lane, and a boat just leaving Bainbridge Island on the inbound lane.*
 
 ## The screen
 
-The 800×480 screen has the route lanes and the map on the left. On the right are the current Seattle time and date (the
+The 800×480 screen has the route lanes and the map on the left, starting level with the route's
+name, with the inbound lane's name on the same line as the footer. On the right are the current Seattle time and date (the
 colon blinks once a second), the route, the sailings, and when the data was last updated. Up to 8
 rows fit: by default 7 upcoming sailings plus the most recent departure. Each sailing row shows:
 
@@ -61,6 +63,23 @@ rows fit: by default 7 upcoming sailings plus the most recent departure. Each sa
   and black for 3 seconds each, so the LCD doesn't hold the same picture for months. At 4:00 AM the
   screen is dark, so this happens behind the dark backlight.
 
+### Logo (optional)
+
+A logo, for example a business's, can go at the top left, above the map. Put a PNG in the project
+folder, named `*.local.png` (for example `logo.local.png`) so git ignores it, and set
+`CONFIG_LOGO_FILE` in `config.local.h` to its path:
+
+```c
+#define CONFIG_LOGO_FILE "logo.local.png"
+```
+
+Before each build of the board or the simulator, `tools/logo/logo.py` converts it into
+`src/ui/logo_image.local.c` (also ignored by git), so the logo never ends up in the repo. It trims
+fully transparent borders, then scales the logo down to fit 316×70 px (never up), keeping its
+proportions. A logo with a transparent background, in a light color, looks best on the black
+screen. Interlaced PNGs aren't supported. Without the setting there's no logo. Changing the logo
+needs a rebuild and reflash, like any setting.
+
 ### Map
 
 The map of the route's area (land, water, depth bands, contours and coastline from NOAA charts)
@@ -89,15 +108,17 @@ terminals, as in MMM-WaStateFerry (its "Route lanes"):
   departing terminal is on the left here too.
 - **Only boats on your route** show: docked at one of its two terminals, or crossing between them.
   (MMM-WaStateFerry also shows boats coming from other terminals, which matters on triangle routes.)
-- **Boats:** an arrow while crossing, a light anchor at a dock, with the vessel's abbreviation
-  above. A boat waiting to leave has a small triangle beside it pointing the way it will go. A boat
+- **Boats:** an arrow while crossing, a light anchor at a dock, without names (the map labels the
+  boats). A boat waiting to leave has a small triangle beside it pointing the way it will go. A boat
   that has just arrived stays at the end of its lane for 5 minutes, and at the same time shows as
   the next boat on the other lane.
 - **The line** fills in, in the lane's color, up to the boat furthest along.
 - **Times** for the boat furthest along: under its origin the departure, under the other end the
-  arrival, marked `(actual)` (upright) or `(estimated)` (italic, gray). Before a boat leaves, its
+  arrival. An actual time is upright; an estimate is italic and gray, with a `*` (*11:29 AM\**).
+  Before a boat leaves, its
   estimated arrival is its estimated departure plus the route's typical crossing time.
-- **Terminals** show WSF's abbreviations (e.g. `P52` Seattle, `BBI` Bainbridge Island).
+- **Terminals** show WSF's abbreviations (e.g. `BBI` Bainbridge Island), except `SEA` for Seattle
+  (WSF's `P52`, for Pier 52).
 - **Between refreshes**, crossing boats move along every 15 seconds, based on how far along they
   were and how long the crossing is expected to take. They can jump (even backwards) when the next
   refresh disagrees.
@@ -306,9 +327,10 @@ npm run build
 
 The basemap is generated into `src/ui/map/` by `tools/basemap/build.mjs`. The script fetches
 MMM-WaStateFerry at a fixed commit and uses its own renderer and NOAA-derived map data. It then
-converts the result into a 340×376 image in the panel's color format, with the edges faded to
-black: the 340×480 map column, less 52 px at the top and bottom for the route lanes (MMM-WaStateFerry
-trims the map the same way). It also copies the route tracks the lanes use (both directions of the
+converts the result into a 340×287 image in the panel's color format, with the edges faded to
+black: the 340×391 map column, less 52 px at the top and bottom for the route lanes (MMM-WaStateFerry
+trims the map the same way). The column starts 83 px down the screen (`MAP_COLUMN_Y` in
+`src/ui/ui.cpp`), level with the route's name. It also copies the route tracks the lanes use (both directions of the
 route, listed in `map.json`) into `lib/ferry_core/src/route_tracks_data.cpp`. The generated files
 are committed. To change the area or the colors, edit
 `tools/basemap/map.json` and run:
@@ -320,8 +342,8 @@ npm run build
 ```
 
 The area uses the longitudes of MMM-WaStateFerry's README example (−122.6143 to −122.29558).
-Its latitudes are extended around the same center to fill the screen's taller map column; with
-the lanes taking the top and bottom, the map shows latitudes of about 47.77 to 47.53.
+Its latitudes are extended around the same center to fill the map column; with the lanes taking
+the top and bottom, the map shows latitudes of about 47.74 to 47.56, with all of Bainbridge Island.
 
 ## Notes
 

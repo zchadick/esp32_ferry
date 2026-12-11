@@ -50,6 +50,7 @@ The board runs only what the ferry monitor needs, and sends as little off the de
 | `lib/sim_support/` | Simulator replay logic (recording names, picking a recording by time). Unit-tested. |
 | `src/ui/` | The LVGL screen, shared by the board and the simulator. `ui.cpp` has the clock and list; `map_layer.cpp` has the route lanes, the map and markers. `src/ui/fonts/` and `src/ui/map/` are generated (see below). |
 | `tools/fonts/` | `build.mjs` turns Roboto, Roboto Condensed and Font Awesome glyphs into LVGL fonts (`npm install && npm run build`). |
+| `tools/logo/` | `logo.py`, run by PlatformIO before each board and simulator build (`extra_scripts`): converts the PNG named by the optional `CONFIG_LOGO_FILE` into `src/ui/logo_image.local.c` (git-ignored; no logo without the setting). Plain Python, no packages. |
 | `tools/basemap/` | `build.mjs` pre-renders the map with MMM-WaStateFerry's renderer (pinned commit, fetched into `.cache/`) into `src/ui/map/basemap.{c,h}`, and copies the route's two route tracks into `lib/ferry_core/src/route_tracks_data.cpp`. The area, style and tracks are in `map.json`. |
 | `src/sim/` | Desktop simulator: headless LVGL display → PNG, curl HTTP, `main`. |
 | `src/board/` | Board firmware: `display` (CH422G, RGB panel, LVGL driver), `network` (Wi-Fi, SNTP, HTTPS), `touch` (GT911 reader, first touch point only), `main` (UI loop and network task). |
@@ -85,7 +86,7 @@ The board runs only what the ferry monitor needs, and sends as little off the de
   (arrivals, held 5 minutes) and `unavailableLanes`, from MMM-WaStateFerry `map/laneData.js`.
   Only boats on the configured route count (docked at one of its terminals or crossing between them).
 - `lane_view`: `presentLane`, the lanes' display rules (positions, fill, direction marks, time
-  texts); `src/ui/map_layer.cpp` only draws it.
+  texts, `laneTerminalLabel`); `src/ui/map_layer.cpp` only draws it.
 - `ferry_service`: one refresh cycle plus `nextRefreshAt()` (regular interval, and one minute before
   each upcoming scheduled or estimated departure). It also loads the reference data (vessel
   abbreviations, terminal locations and abbreviations) once a day, retrying an hour after a failure,
@@ -446,6 +447,16 @@ build downloads everything again.
   dock points are 34 px inside the terminal squares (MMM-WaStateFerry: 28), as the text is larger.
   The lanes redraw every 15 s from `ui::tick` (a small redraw, like the clock colon). Only the
   route's two route tracks are built in (`tools/basemap/map.json`).
+- **An optional logo** (`CONFIG_LOGO_FILE`, a PNG) at the top left, above the map column, scaled to
+  fit 316×70 px. The PNG and its converted image stay out of git (`*.local.*`), so a business's
+  logo isn't in the repo.
+- **The lanes are simpler than MMM-WaStateFerry's**, to keep the screen calm: no boat names on the
+  lanes (the map has them); times without "(actual)" / "(estimated)" tags, an estimate being italic
+  with a `*` at the end (`presentLane`); Seattle labeled `SEA`, not WSDOT's `P52`
+  (`laneTerminalLabel`); and OUTBOUND / INBOUND at 13 px. The map column (lanes and map, 391 px)
+  starts at `MAP_COLUMN_Y` (83 px) in `src/ui/ui.cpp`, so SEA and BBI line up with the title's top
+  and INBOUND with the footer's baseline; the map is 287 px tall, cut evenly from the top and bottom
+  but keeping all of Bainbridge Island.
 - Simulator recordings of one direction's schedule add its terminals to the endpoint name
   (`scheduletoday_7_3`, `schedule_3_7`; `sim::endpointName`).
 - The map has a single precomputed area with no map settings at runtime. Marker colors and sizes are

@@ -52,6 +52,13 @@
 // double-tap refresh are ignored; regular refreshes don't count toward it.
 #define CONFIG_TOUCH_REFRESH_COOLDOWN_MS (30 * 1000)
 
+// ---- Logo ----
+// Optional: a PNG shown at the top left, above the map (for example a business's logo). The path is
+// relative to the project folder; name it *.local.png (for example logo.local.png) so git ignores
+// it. It is scaled down to fit 316x70 px (never up), with transparent borders trimmed; a logo with
+// a transparent background looks best on the black screen. Changing it needs a rebuild.
+// #define CONFIG_LOGO_FILE "logo.local.png"
+
 // ---- Network name ----
 // Optional: the name the board gives your router (shown in its device list). Letters, digits and
 // hyphens only. Left out, the board uses Arduino's default (esp32s3-<part of the MAC address>).

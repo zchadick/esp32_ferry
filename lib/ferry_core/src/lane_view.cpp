@@ -8,21 +8,27 @@ namespace ferry {
 
 namespace {
 constexpr double MARK_OFFSET = 15;  // the direction mark's center, px beside the boat's
+constexpr int SEATTLE_TERMINAL_ID = 7;
 
 LaneTerminalView terminalView(const LaneEnd& end, const std::optional<LaneTime>& time, bool unavailable) {
   LaneTerminalView t;
-  t.abbr = end.abbr;
+  t.abbr = laneTerminalLabel(end);
   t.kind = end.kind;
   if (unavailable) {
     t.time = "N/A";
   } else if (time) {
     t.time = formatSeattleTime(time->ms);
-    t.tag = time->actual ? "(actual)" : "(estimated)";
+    if (!time->actual) t.time += "*";
     t.actual = time->actual;
   }
   return t;
 }
 }  // namespace
+
+std::string laneTerminalLabel(const LaneEnd& end) {
+  // WSDOT abbreviates Seattle as P52 (Pier 52); SEA reads better on the lanes
+  return end.terminalId == SEATTLE_TERMINAL_ID ? "SEA" : end.abbr;
+}
 
 LaneView presentLane(const Lane& lane, bool outbound, int64_t now, const LaneGeometry& g) {
   LaneView view;

@@ -26,9 +26,8 @@ struct LaneGeometry {
 struct LaneTerminalView {
   std::string abbr;
   TerminalKind kind = TerminalKind::Other;
-  std::string time;  // "9:40 AM", "N/A", or "" (no time)
-  std::string tag;   // "(actual)", "(estimated)", or ""
-  bool actual = false;
+  std::string time;  // "9:40 AM" (actual), "9:40 AM*" (estimated), "N/A", or "" (no time)
+  bool actual = false;  // estimates are drawn in italics
 };
 
 enum class LaneDirectionMark { None, Right, Left };
@@ -52,6 +51,9 @@ struct LaneView {
   LaneTerminalView left, right;
   std::vector<LaneBoatView> boats;
 };
+
+// The terminal's label on the lanes: its WSDOT abbreviation, except SEA for Seattle (P52)
+std::string laneTerminalLabel(const LaneEnd& end);
 
 LaneView presentLane(const Lane& lane, bool outbound, int64_t now, const LaneGeometry& geometry = {});
 

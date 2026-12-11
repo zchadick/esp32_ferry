@@ -11,7 +11,7 @@ LV_FONT_DECLARE(font_small);  // 18 px
 LV_FONT_DECLARE(font_map_label);  // 14 px
 LV_FONT_DECLARE(font_map_icon);  // 16 px
 LV_FONT_DECLARE(font_lane_italic);  // 14 px
-LV_FONT_DECLARE(font_lane_small);  // 11 px
+LV_FONT_DECLARE(font_lane_name);  // 13 px
 
 // Icon glyphs (Font Awesome Free), as UTF-8
 #define ICON_FERRY "\xEE\x93\xAA"  // U+E4EA, in font_title

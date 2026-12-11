@@ -639,11 +639,12 @@ void test_view_geometry_and_terminal_sides() {
   TEST_ASSERT_EQUAL_DOUBLE(31, out.lineStart);
   TEST_ASSERT_EQUAL_DOUBLE(309, out.lineEnd);
   TEST_ASSERT_FALSE(out.traveledStart.has_value());
-  ASSERT_STR("P52", out.left.abbr);
-  ASSERT_STR("10:40 AM", out.left.time);
-  ASSERT_STR("(estimated)", out.left.tag);
+  // Seattle (P52) is SEA on the lanes; estimates end in *, actual times have no mark
+  ASSERT_STR("SEA", out.left.abbr);
+  ASSERT_STR("BBI", out.right.abbr);
+  ASSERT_STR("10:40 AM*", out.left.time);
+  TEST_ASSERT_FALSE(out.left.actual);
   ASSERT_STR("11:12 AM", out.right.time);
-  ASSERT_STR("(actual)", out.right.tag);
   TEST_ASSERT_TRUE(out.right.actual);
 
   // Inbound: the departing terminal (the lane's destination) on the left, with the arrival time
@@ -653,10 +654,10 @@ void test_view_geometry_and_terminal_sides() {
   in.fromTime = LaneTime{at(10, 25), false};
   in.toTime = LaneTime{at(10, 57), false};
   LaneView back = presentLane(in, false, at(10, 0));
-  ASSERT_STR("P52", back.left.abbr);
-  ASSERT_STR("10:57 AM", back.left.time);
+  ASSERT_STR("SEA", back.left.abbr);
+  ASSERT_STR("10:57 AM*", back.left.time);
   ASSERT_STR("BBI", back.right.abbr);
-  ASSERT_STR("10:25 AM", back.right.time);
+  ASSERT_STR("10:25 AM*", back.right.time);
 }
 
 void test_view_boats_positions_fill_and_direction_marks() {
@@ -689,11 +690,18 @@ void test_view_boats_positions_fill_and_direction_marks() {
   TEST_ASSERT_EQUAL_DOUBLE(309, *in.traveledEnd);
 }
 
+void test_view_terminal_label_is_sea_only_for_seattle() {
+  ASSERT_STR("SEA", laneTerminalLabel({7, "P52", TerminalKind::Departing}));
+  ASSERT_STR("SEA", laneTerminalLabel({7, "7", TerminalKind::Departing}));  // before the reference data loads
+  ASSERT_STR("BBI", laneTerminalLabel({3, "BBI", TerminalKind::Arriving}));
+  ASSERT_STR("EDM", laneTerminalLabel({8, "EDM", TerminalKind::Other}));
+}
+
 void test_view_unavailable_lane_shows_na_and_an_empty_one_no_times() {
   Lanes lanes = unavailableLanes(7, 3, reference());
   LaneView out = presentLane(lanes.outbound, true, at(10, 0));
   ASSERT_STR("N/A", out.left.time);
-  ASSERT_STR("", out.left.tag);
+  TEST_ASSERT_FALSE(out.left.actual);
   ASSERT_STR("N/A", out.right.time);
   LaneView empty = presentLane(laneWith({}), true, at(10, 0));
   ASSERT_STR("", empty.left.time);
@@ -808,6 +816,7 @@ int main() {
   RUN_TEST(test_legs_tomorrow_failed_fetch_is_tried_again_next_refresh);
   RUN_TEST(test_view_geometry_and_terminal_sides);
   RUN_TEST(test_view_boats_positions_fill_and_direction_marks);
+  RUN_TEST(test_view_terminal_label_is_sea_only_for_seattle);
   RUN_TEST(test_view_unavailable_lane_shows_na_and_an_empty_one_no_times);
   RUN_TEST(test_view_custom_dock_inset);
   RUN_TEST(test_service_builds_the_lanes_with_one_extra_request_per_refresh);
