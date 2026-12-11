@@ -393,6 +393,17 @@ build downloads everything again.
   file.
 - **Recordings and logs** must never contain the API key. URLs carry it, so log endpoint names, not
   URLs.
+- **Check `config.local.h` after every pull** (or merge from upstream): compare it with
+  `include/config.example.h` for new, renamed or removed settings (for example the change from
+  `CONFIG_WIFI_SSID` to `CONFIG_WIFI_NETWORKS`). If it needs changes, tell the user what and ask
+  whether to update it for them; never copy or show its values.
+- **Keep the firmware's software current with every flash**, so the board never runs outdated code
+  with known security holes. Before each flash, check for newer releases of the pinned pieces (the
+  pioarduino platform and with it Arduino-ESP32 / ESP-IDF, the compiler, LVGL, ArduinoJson, and the
+  PlatformIO and esptool versions in `.venv/`), especially security fixes (TLS/mbedTLS, Wi-Fi,
+  lwIP). Tell the user what's newer and upgrade deliberately: pin the new version, rebuild, run the
+  tests, flash, check the screen and the log, and update the version table (see "Upgrading
+  versions" under [What gets downloaded](#what-gets-downloaded-from-where-and-which-version)).
 
 ## Things that differ from MMM-WaStateFerry
 
