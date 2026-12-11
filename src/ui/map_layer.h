@@ -11,8 +11,8 @@
 
 namespace ui {
 
-// Create the lanes and the map in the column at the top-left of `parent`
-void createMap(lv_obj_t* parent);
+// Create the lanes and the map in the column at the left of `parent`, starting `top` px down
+void createMap(lv_obj_t* parent, int top);
 
 // Replace the markers (only those inside the map are drawn)
 void showMapMarkers(const ferry::MapMarkers& markers);

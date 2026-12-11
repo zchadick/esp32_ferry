@@ -1,7 +1,7 @@
 {
-  "_comment": "Map area and style for tools/basemap/build.mjs. The longitudes are MMM-WaStateFerry's README example; the latitudes are centered on it and extended to fill the screen's map column (width x height, route lanes included). With lanes on, MMM-WaStateFerry's computeView trims the map image by 52 px at the top and bottom for them. routeTracks: the route tracks copied in for the lanes (<from>-<to> terminal IDs), both directions of the configured route. Colors and layers are MMM-WaStateFerry's defaults.",
+  "_comment": "Map area and style for tools/basemap/build.mjs. The longitudes are MMM-WaStateFerry's README example; the latitudes are centered on it and extended to fill the map column (width x height, route lanes included). The column is 391 px tall (it starts 83 px down, level with the title; src/ui/ui.cpp MAP_COLUMN_Y), so the map image is 287 px, with all of Bainbridge Island in view. With lanes on, MMM-WaStateFerry's computeView trims the map image by 52 px at the top and bottom for them. routeTracks: the route tracks copied in for the lanes (<from>-<to> terminal IDs), both directions of the configured route. Colors and layers are MMM-WaStateFerry's defaults.",
   "width": 340,
-  "height": 480,
+  "height": 391,
   "west": -122.61430,
   "east": -122.29558,
   "centerLat": 47.648015,

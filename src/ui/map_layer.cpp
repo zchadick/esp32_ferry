@@ -27,12 +27,13 @@ constexpr int ARROW_BOX = 22;     // the arrow is drawn inside a box this size, 
 constexpr int TERMINAL_SIZE = 11;
 
 // Route lanes (MMM-WaStateFerry's page styles): a lane's line runs at LANE_LINE_Y; terminal
-// abbreviations and boat names above it, times and the lane's name below
+// abbreviations above it, times and the lane's name below. No boat names (the map has them).
 constexpr int LANE_HEIGHT = BASEMAP_LANE_HEIGHT;
 constexpr int LANE_LINE_Y = 24;
 constexpr int LANE_TIME_Y = 32;     // top of the times under the terminal squares
-constexpr int LANE_LABEL_Y = 38;    // top of OUTBOUND / INBOUND
+constexpr int LANE_LABEL_Y = 34;    // top of OUTBOUND / INBOUND
 constexpr int LANE_EDGE = 17;       // terminal text aligns to the squares' outer edges
+constexpr int LANE_ABBR_GAP = 4;    // px between a terminal abbreviation's letters and its square
 constexpr int LANE_DOCK_INSET = 34; // dock points, px inside the squares' centers (MMM-WaStateFerry: 28,
                                     // with smaller text; here boat names would touch terminal names)
 const lv_color_t LANE_REMAINING = lv_color_hex(0x4a4a4a);  // the dotted line still to go
@@ -40,7 +41,7 @@ constexpr lv_opa_t LANE_TRAVELED_OPA = 115;                // 45%: the line trav
 const lv_color_t LANE_DOCKED = lv_color_hex(0xcccccc);     // anchors and direction marks
 const lv_color_t LANE_ACTUAL = lv_color_hex(0xdddddd);
 const lv_color_t LANE_ESTIMATED = lv_color_hex(0x999999);
-const lv_color_t LANE_FAINT = lv_color_hex(0x777777);      // "(estimated)" tags, "N/A", the lane's name
+const lv_color_t LANE_FAINT = lv_color_hex(0x777777);      // "N/A", the lane's name
 constexpr lv_opa_t LANE_NOT_HERE_OPA = 89;                 // 35%: the next boat, not at its dock yet
 
 const ferry::MapView VIEW = [] {
@@ -179,7 +180,8 @@ lv_obj_t* makeLine(lv_obj_t* lane, double x1, double x2, int width, lv_color_t c
   return line;
 }
 
-// A terminal: abbreviation above its square, its time below, both aligned to the lane's outer edge
+// A terminal: abbreviation above its square, its time below, both aligned to the lane's outer edge.
+// Estimated times (ending in *) are italic.
 void drawLaneTerminal(lv_obj_t* lane, const ferry::LaneTerminalView& t, double squareX, bool left) {
   const lv_color_t color = terminalColor(t.kind);
   lv_obj_t* square = lv_obj_create(lane);
@@ -192,30 +194,16 @@ void drawLaneTerminal(lv_obj_t* lane, const ferry::LaneTerminalView& t, double s
 
   lv_obj_t* abbr = makeLabel(t.abbr, color, lane);
   lv_obj_update_layout(abbr);
-  const int abbrTop = LANE_LINE_Y - TERMINAL_SIZE / 2 - 1 - lv_obj_get_height(abbr) + 4;  // the font's line has room below the baseline
+  // The font's line has 4 px below the baseline (capitals have no descenders)
+  const int abbrTop = LANE_LINE_Y - TERMINAL_SIZE / 2 - LANE_ABBR_GAP - lv_obj_get_height(abbr) + 4;
   lv_obj_set_pos(abbr, left ? LANE_EDGE : BASEMAP_WIDTH - LANE_EDGE - lv_obj_get_width(abbr), abbrTop);
 
   if (t.time.empty()) return;
-  const bool na = t.tag.empty();
-  const lv_font_t* timeFont = t.actual || na ? &font_map_label : &font_lane_italic;
+  const bool na = t.time == "N/A";
   lv_obj_t* time = makeLabel(t.time, na ? LANE_FAINT : t.actual ? LANE_ACTUAL : LANE_ESTIMATED, lane);
-  lv_obj_set_style_text_font(time, timeFont, 0);
+  lv_obj_set_style_text_font(time, t.actual || na ? &font_map_label : &font_lane_italic, 0);
   lv_obj_update_layout(time);
-  const int timeW = lv_obj_get_width(time);
-  if (na) {
-    lv_obj_set_pos(time, left ? LANE_EDGE : BASEMAP_WIDTH - LANE_EDGE - timeW, LANE_TIME_Y);
-    return;
-  }
-  lv_obj_t* tag = makeLabel(t.tag, LANE_FAINT, lane);
-  lv_obj_set_style_text_font(tag, &font_lane_small, 0);
-  lv_obj_update_layout(tag);
-  const int tagW = lv_obj_get_width(tag);
-  constexpr int GAP = 3;
-  const int x = left ? LANE_EDGE : BASEMAP_WIDTH - LANE_EDGE - (timeW + GAP + tagW);
-  lv_obj_set_pos(time, x, LANE_TIME_Y);
-  // The tag sits on the time's baseline
-  const int baseline = LANE_TIME_Y + timeFont->line_height - timeFont->base_line;
-  lv_obj_set_pos(tag, x + timeW + GAP, baseline - (font_lane_small.line_height - font_lane_small.base_line));
+  lv_obj_set_pos(time, left ? LANE_EDGE : BASEMAP_WIDTH - LANE_EDGE - lv_obj_get_width(time), LANE_TIME_Y);
 }
 
 void drawLane(lv_obj_t* lane, const ferry::Lane& data, bool outbound, int64_t now) {
@@ -233,12 +221,12 @@ void drawLane(lv_obj_t* lane, const ferry::Lane& data, bool outbound, int64_t no
   drawLaneTerminal(lane, view.right, view.rightSquareX, false);
 
   lv_obj_t* name = makeLabel(outbound ? "OUTBOUND" : "INBOUND", LANE_FAINT, lane);
-  lv_obj_set_style_text_font(name, &font_lane_small, 0);
+  lv_obj_set_style_text_font(name, &font_lane_name, 0);
   lv_obj_set_style_text_letter_space(name, 1, 0);
   lv_obj_update_layout(name);
   lv_obj_set_pos(name, (BASEMAP_WIDTH - lv_obj_get_width(name)) / 2, LANE_LABEL_Y);
 
-  // Boats: name above the icon. Crossing: an arrow along the lane. At a dock: a light anchor; one
+  // Boats, without names. Crossing: an arrow along the lane. At a dock: a light anchor; one
   // waiting at its origin gets a small mark showing the way it will go; not here yet: dimmed.
   for (const ferry::LaneBoatView& b : view.boats) {
     const int x = static_cast<int>(std::lround(b.x));
@@ -269,10 +257,6 @@ void drawLane(lv_obj_t* lane, const ferry::Lane& data, bool outbound, int64_t no
       lv_obj_set_pos(anchor, x - lv_obj_get_width(anchor) / 2, LANE_LINE_Y - lv_font_get_line_height(&font_map_icon) / 2);
       parts.push_back(anchor);
     }
-    lv_obj_t* label = makeLabel(b.abbr, DOCKED_BOAT_LABEL, lane);
-    lv_obj_update_layout(label);
-    lv_obj_set_pos(label, x - lv_obj_get_width(label) / 2, LANE_LINE_Y - 10 - lv_obj_get_height(label) + 4);
-    parts.push_back(label);
     if (b.dimmed) {
       for (lv_obj_t* part : parts) lv_obj_set_style_opa(part, LANE_NOT_HERE_OPA, 0);
     }
@@ -281,18 +265,18 @@ void drawLane(lv_obj_t* lane, const ferry::Lane& data, bool outbound, int64_t no
 
 }  // namespace
 
-void createMap(lv_obj_t* parent) {
-  outboundLane = makeLayer(parent, 0, LANE_HEIGHT);
-  inboundLane = makeLayer(parent, LANE_HEIGHT + BASEMAP_HEIGHT, LANE_HEIGHT);
+void createMap(lv_obj_t* parent, int top) {
+  outboundLane = makeLayer(parent, top, LANE_HEIGHT);
+  inboundLane = makeLayer(parent, top + LANE_HEIGHT + BASEMAP_HEIGHT, LANE_HEIGHT);
 
   lv_obj_t* image = lv_img_create(parent);
   lv_img_set_src(image, &basemap);
-  lv_obj_set_pos(image, 0, LANE_HEIGHT);
+  lv_obj_set_pos(image, 0, top + LANE_HEIGHT);
 
   // Markers go on a transparent layer the size of the map; anything outside it is clipped
   markerLayer = lv_obj_create(parent);
   lv_obj_remove_style_all(markerLayer);
-  lv_obj_set_pos(markerLayer, 0, LANE_HEIGHT);
+  lv_obj_set_pos(markerLayer, 0, top + LANE_HEIGHT);
   lv_obj_set_size(markerLayer, BASEMAP_WIDTH, BASEMAP_HEIGHT);
   lv_obj_clear_flag(markerLayer, LV_OBJ_FLAG_SCROLLABLE);
 }
