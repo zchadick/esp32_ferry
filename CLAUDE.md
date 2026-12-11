@@ -454,8 +454,8 @@ build downloads everything again.
   lanes (the map has them); times without "(actual)" / "(estimated)" tags, an estimate being italic
   with a `*` at the end (`presentLane`); Seattle labeled `SEA`, not WSDOT's `P52`
   (`laneTerminalLabel`); and OUTBOUND / INBOUND at 13 px. The map column (lanes and map, 391 px)
-  starts at `MAP_COLUMN_Y` (83 px) in `src/ui/ui.cpp`, so SEA and BBI line up with the title's top
-  and INBOUND with the footer's baseline; the map is 287 px tall, cut evenly from the top and bottom
+  starts at `MAP_COLUMN_Y` (83 px) in `src/ui/ui.cpp`, so SEA and BBI sit 3 px above the title's
+  top (4 px above their squares, `LANE_ABBR_GAP`) and INBOUND is on the footer's baseline; the map is 287 px tall, cut evenly from the top and bottom
   but keeping all of Bainbridge Island.
 - Simulator recordings of one direction's schedule add its terminals to the endpoint name
   (`scheduletoday_7_3`, `schedule_3_7`; `sim::endpointName`).

@@ -33,6 +33,7 @@ constexpr int LANE_LINE_Y = 24;
 constexpr int LANE_TIME_Y = 32;     // top of the times under the terminal squares
 constexpr int LANE_LABEL_Y = 34;    // top of OUTBOUND / INBOUND
 constexpr int LANE_EDGE = 17;       // terminal text aligns to the squares' outer edges
+constexpr int LANE_ABBR_GAP = 4;    // px between a terminal abbreviation's letters and its square
 constexpr int LANE_DOCK_INSET = 34; // dock points, px inside the squares' centers (MMM-WaStateFerry: 28,
                                     // with smaller text; here boat names would touch terminal names)
 const lv_color_t LANE_REMAINING = lv_color_hex(0x4a4a4a);  // the dotted line still to go
@@ -193,7 +194,8 @@ void drawLaneTerminal(lv_obj_t* lane, const ferry::LaneTerminalView& t, double s
 
   lv_obj_t* abbr = makeLabel(t.abbr, color, lane);
   lv_obj_update_layout(abbr);
-  const int abbrTop = LANE_LINE_Y - TERMINAL_SIZE / 2 - 1 - lv_obj_get_height(abbr) + 4;  // the font's line has room below the baseline
+  // The font's line has 4 px below the baseline (capitals have no descenders)
+  const int abbrTop = LANE_LINE_Y - TERMINAL_SIZE / 2 - LANE_ABBR_GAP - lv_obj_get_height(abbr) + 4;
   lv_obj_set_pos(abbr, left ? LANE_EDGE : BASEMAP_WIDTH - LANE_EDGE - lv_obj_get_width(abbr), abbrTop);
 
   if (t.time.empty()) return;

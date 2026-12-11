@@ -23,8 +23,8 @@ constexpr int MAP_W = BASEMAP_WIDTH;     // left: route lanes and map (src/ui/ma
 constexpr int PANEL_X = MAP_W + 16;      // right: clock, title, rows, footer
 constexpr int PANEL_W = SCREEN_W - 12 - PANEL_X;
 constexpr int TITLE_Y = 84;
-// The map column (lanes and map, 391 px tall) starts so that the top lane's terminal names line up
-// with the title's top, which puts INBOUND on the footer's baseline
+// The map column (lanes and map, 391 px tall) starts so that the top lane's terminal names sit
+// 3 px above the title's top (4 px above their squares), and INBOUND is on the footer's baseline
 constexpr int MAP_COLUMN_Y = 83;
 // The optional logo (CONFIG_LOGO_FILE): above the map column, left-aligned with the lanes'
 // terminal names, centered in a box up to 70 px tall (tools/logo/logo.py scales it to fit)

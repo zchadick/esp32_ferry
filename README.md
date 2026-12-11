@@ -29,7 +29,7 @@ outbound lane, and a boat just leaving Bainbridge Island on the inbound lane.*
 
 ## The screen
 
-The 800×480 screen has the route lanes and the map on the left, starting level with the route's
+The 800×480 screen has the route lanes and the map on the left, starting about level with the route's
 name, with the inbound lane's name on the same line as the footer. On the right are the current Seattle time and date (the
 colon blinks once a second), the route, the sailings, and when the data was last updated. Up to 8
 rows fit: by default 7 upcoming sailings plus the most recent departure. Each sailing row shows:
@@ -330,7 +330,7 @@ MMM-WaStateFerry at a fixed commit and uses its own renderer and NOAA-derived ma
 converts the result into a 340×287 image in the panel's color format, with the edges faded to
 black: the 340×391 map column, less 52 px at the top and bottom for the route lanes (MMM-WaStateFerry
 trims the map the same way). The column starts 83 px down the screen (`MAP_COLUMN_Y` in
-`src/ui/ui.cpp`), level with the route's name. It also copies the route tracks the lanes use (both directions of the
+`src/ui/ui.cpp`), about level with the route's name. It also copies the route tracks the lanes use (both directions of the
 route, listed in `map.json`) into `lib/ferry_core/src/route_tracks_data.cpp`. The generated files
 are committed. To change the area or the colors, edit
 `tools/basemap/map.json` and run:
